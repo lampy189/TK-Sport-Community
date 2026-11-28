@@ -1,3 +1,4 @@
+using be_da.Domain.Operations;
 using System.Data;
 using System.Text.Json;
 using be_da.Application.DTOs;
@@ -173,9 +174,11 @@ public sealed class OperationsRepository(IConfiguration config,IDataAccessContex
         await using var c=await Open(ct,true);
         await using var tx=(SqlTransaction)await c.BeginTransactionAsync(IsolationLevel.Serializable,ct);
         var (row,snapshot)=await AccessRow(c,tx,id,ct);
-        Require(role=="Owner"||role=="Manager"&&snapshot.Request.Role is "Staff" or "Referee"&&snapshot.Request.VenueId==scope.RestrictedVenueId,"Không có thẩm quyền phê duyệt yêu cầu này.",403);
-        Require(!await SamePerson(c,tx,actor,Convert.ToInt64(row["requested_by"]),ct)&&!await SamePerson(c,tx,actor,snapshot.Request.TargetUserId,ct),"Không được tự duyệt hoặc duyệt quyền cho chính mình.",403);
-        Require(row["status"]?.ToString()=="pending"||!request.Approve&&row["status"]?.ToString()=="approved","Yêu cầu đã được triển khai hoặc không còn chờ quyết định.");
+        Require(AccessApprovalRules.CanApprove(role,snapshot.Request.Role,scope.RestrictedVenueId,snapshot.Request.VenueId),"Không có thẩm quyền phê duyệt yêu cầu này.",403);
+        var matchesRequester=await SamePerson(c,tx,actor,Convert.ToInt64(row["requested_by"]),ct);
+        var matchesTarget=!matchesRequester&&await SamePerson(c,tx,actor,snapshot.Request.TargetUserId,ct);
+        Require(AccessApprovalRules.IsIndependentApprover(matchesRequester,matchesTarget),"Không được tự duyệt hoặc duyệt quyền cho chính mình.",403);
+        Require(AccessApprovalRules.CanDecide(row["status"]?.ToString(),request.Approve),"Yêu cầu đã được triển khai hoặc không còn chờ quyết định.");
         await Execute(c,tx,"UPDATE dbo.approvals SET status=@status,approved_by=@actor WHERE id=@id",ct,("@id",id),("@actor",actor),("@status",request.Approve?"approved":"rejected"));
         await Audit(c,tx,actor,request.Approve?"access_approved":"access_rejected","AccessRequest",id,null,new { request.Reason,at=DateTimeOffset.UtcNow },ct);
         await Execute(c,tx,"INSERT dbo.notifications(user_id,channel,title,reference_type,reference_id,status) SELECT u.id,'web',@title,'access_request',@request,'unread' FROM dbo.users u JOIN dbo.roles r ON r.id=u.role_id WHERE u.deleted_at IS NULL AND LOWER(u.status)='active' AND (u.id=@requester OR (@approved=1 AND r.code='SystemAdmin'))",ct,("@title",request.Approve?"Đề xuất quyền đã duyệt, chờ triển khai":"Đề xuất quyền đã bị từ chối"),("@request",id),("@requester",row["requested_by"]),("@approved",request.Approve));
@@ -191,19 +194,19 @@ public sealed class OperationsRepository(IConfiguration config,IDataAccessContex
         if(row["status"]?.ToString()=="executed") return OperationResult.Completed();
         var r=snapshot.Request;
         var handoverFinish=r.Action=="handover"&&row["status"]?.ToString()=="verified";
-        Require(row["approved_by"] is not null&&(row["status"]?.ToString()=="approved"||handoverFinish),"Yêu cầu chưa được duyệt hoặc người nhận chưa xác nhận bàn giao.");
+        Require(AccessApprovalRules.CanExecute(row["status"]?.ToString(),row["approved_by"] is not null,r.Action),"Yêu cầu chưa được duyệt hoặc người nhận chưa xác nhận bàn giao.");
         Require(await Scalar(c,tx,"SELECT COUNT(*) FROM dbo.users u JOIN dbo.roles r ON r.id=u.role_id WHERE u.id=@approver AND LOWER(u.status)='active' AND u.deleted_at IS NULL AND (r.code='Owner' OR (r.code='Manager' AND @role IN ('Staff','Referee') AND u.venue_id=@venue))",ct,("@approver",row["approved_by"]),("@role",r.Role),("@venue",r.VenueId))==1,"Người phê duyệt không còn thẩm quyền. Cần phê duyệt lại.");
         var target=handoverFinish?r.OutgoingUserId!.Value:r.TargetUserId;
         var users=await Rows(c,tx,"SELECT u.role_id,u.venue_id,u.status,r.code FROM dbo.users u WITH(UPDLOCK,HOLDLOCK) JOIN dbo.roles r ON r.id=u.role_id WHERE u.id=@id AND u.deleted_at IS NULL",ct,("@id",target));
         Require(users.Count==1,"Tài khoản không còn tồn tại.",404);
         if(handoverFinish) Require(users[0]["code"]?.ToString()=="SystemAdmin"&&string.Equals(users[0]["status"]?.ToString(),"active",StringComparison.OrdinalIgnoreCase),"Quyền tài khoản bàn giao đã thay đổi. Cần kiểm tra lại trước khi thu hồi.");
-        if(!handoverFinish) Require(Convert.ToInt64(users[0]["role_id"])==snapshot.OldRoleId&&Equals(users[0]["venue_id"],snapshot.OldVenue)&&users[0]["status"]?.ToString()==snapshot.OldStatus,"Quyền tài khoản đã thay đổi sau khi đề xuất. Cần một yêu cầu mới.");
+        if(!handoverFinish) Require(AccessApprovalRules.MatchesSnapshot(Convert.ToInt64(users[0]["role_id"]),users[0]["venue_id"],users[0]["status"]?.ToString(),snapshot.OldRoleId,snapshot.OldVenue,snapshot.OldStatus),"Quyền tài khoản đã thay đổi sau khi đề xuất. Cần một yêu cầu mới.");
         if(r.VenueId.HasValue) Require(await Scalar(c,tx,"SELECT COUNT(*) FROM dbo.venues WITH(UPDLOCK,HOLDLOCK) WHERE id=@venue AND is_active=1",ct,("@venue",r.VenueId))==1,"Cơ sở đã ngừng hoạt động.");
         var revoke=r.Action=="revoke"||handoverFinish;
         if(users[0]["code"]?.ToString() is "Staff" or "Referee" or "Manager")
             await ResolveAssignments(c,tx,target,null,users[0]["code"]!.ToString()!,users[0]["venue_id"],actor,ct);
         if(revoke&&users[0]["code"]?.ToString()=="SystemAdmin")
-            Require(await Scalar(c,tx,"SELECT COUNT(*) FROM dbo.users u WITH(UPDLOCK,HOLDLOCK) JOIN dbo.roles r ON r.id=u.role_id WHERE r.code='SystemAdmin' AND LOWER(u.status)='active' AND u.deleted_at IS NULL AND u.id<>@id",ct,("@id",target))>0,"Không được thu hồi quản trị viên hoạt động cuối cùng.");
+            Require(AccessApprovalRules.CanRevokeAdministrator(await Scalar(c,tx,"SELECT COUNT(*) FROM dbo.users u WITH(UPDLOCK,HOLDLOCK) JOIN dbo.roles r ON r.id=u.role_id WHERE r.code='SystemAdmin' AND LOWER(u.status)='active' AND u.deleted_at IS NULL AND u.id<>@id",ct,("@id",target))),"Không được thu hồi quản trị viên hoạt động cuối cùng.");
         if(handoverFinish) Require(await Scalar(c,tx,"SELECT COUNT(*) FROM dbo.users u JOIN dbo.roles r ON r.id=u.role_id WHERE u.id=@id AND r.code='SystemAdmin' AND LOWER(u.status)='active' AND u.deleted_at IS NULL",ct,("@id",r.TargetUserId))==1,"Người nhận bàn giao không còn quyền quản trị hoạt động.");
         await Execute(c,tx,revoke?"UPDATE dbo.users SET status='Inactive' WHERE id=@target":"UPDATE dbo.users SET role_id=(SELECT id FROM dbo.roles WHERE code=@role),venue_id=@venue,status='Active' WHERE id=@target",ct,("@target",target),("@role",r.Role),("@venue",r.VenueId));
         var status=r.Action=="handover"&&!handoverFinish?"provisioned":"executed";
@@ -218,9 +221,9 @@ public sealed class OperationsRepository(IConfiguration config,IDataAccessContex
         await using var c=await Open(ct);
         await using var tx=(SqlTransaction)await c.BeginTransactionAsync(IsolationLevel.Serializable,ct);
         var (row,snapshot)=await AccessRow(c,tx,id,ct);
-        Require(snapshot.Request.Action=="handover"&&snapshot.Request.TargetUserId==actor,"Chỉ người nhận bàn giao được xác nhận kiểm tra.",403);
+        Require(AccessApprovalRules.CanVerifyRecipient(snapshot.Request.Action,snapshot.Request.TargetUserId,actor),"Chỉ người nhận bàn giao được xác nhận kiểm tra.",403);
         if(row["status"]?.ToString()=="verified") return OperationResult.Completed();
-        Require(row["status"]?.ToString()=="provisioned","Tài khoản nhận bàn giao chưa được cấp quyền.");
+        Require(AccessApprovalRules.CanStartVerification(row["status"]?.ToString()),"Tài khoản nhận bàn giao chưa được cấp quyền.");
         await Execute(c,tx,"UPDATE dbo.approvals SET status='verified' WHERE id=@id",ct,("@id",id));
         await Audit(c,tx,actor,"handover_verified","AccessRequest",id,null,new { at=DateTimeOffset.UtcNow },ct);
         await tx.CommitAsync(ct);

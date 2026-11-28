@@ -17,13 +17,13 @@ public sealed class TicketCheckInService(IPaymentRepository repository, TimeProv
         var nowTime = TimeOnly.FromDateTime(localNow.DateTime);
         return sessions.Select(session =>
         {
-            var isActive = !string.Equals(session.SessionStatus, "cancelled", StringComparison.OrdinalIgnoreCase) && !string.Equals(session.SessionStatus, "completed", StringComparison.OrdinalIgnoreCase) && session.SessionDate == today && nowTime >= session.StartTime && nowTime < session.EndTime;
+            var isActive = !string.Equals(session.SessionStatus, "cancelled", StringComparison.OrdinalIgnoreCase) && !string.Equals(session.SessionStatus, "completed", StringComparison.OrdinalIgnoreCase) && !string.Equals(session.SessionStatus, "suspended", StringComparison.OrdinalIgnoreCase) && session.SessionDate == today && nowTime >= session.StartTime && nowTime < session.EndTime;
             var conditionCode = isActive ? "ready" : session.SessionDate < today || nowTime >= session.EndTime ? "completed" : "not_ready";
             var conditionMessage = conditionCode switch
             {
                 "ready" => "Buổi đang mở, có thể điểm danh người chơi.",
                 "completed" => "Buổi đã kết thúc hoặc đã ngoài ngày hoạt động.",
-                _ => string.Equals(session.SessionStatus, "cancelled", StringComparison.OrdinalIgnoreCase) ? "Buổi đã bị hủy; không thực hiện check-in." : "Buổi chưa đến giờ hoặc chưa phù hợp điều kiện sân."
+                _ => string.Equals(session.SessionStatus, "cancelled", StringComparison.OrdinalIgnoreCase) ? "Buổi đã bị hủy; không thực hiện check-in." : string.Equals(session.SessionStatus, "suspended", StringComparison.OrdinalIgnoreCase) ? "Buổi đang tạm ngưng; không thực hiện check-in." : "Buổi chưa đến giờ hoặc chưa phù hợp điều kiện sân."
             };
             return session with
             {
