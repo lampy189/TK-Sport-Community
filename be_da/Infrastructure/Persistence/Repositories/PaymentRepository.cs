@@ -13,7 +13,7 @@ using TKSC.Infrastructure.Persistence.Contexts;
 using TKSC.Application.Mappings;
 
 namespace TKSC.Infrastructure.Persistence.Repositories;
-public sealed class PaymentRepository(Sep490Context db) : IPaymentRepository
+public sealed partial class PaymentRepository(Sep490Context db) : IPaymentRepository
 {
     public async Task<OrderSummary?> GetOrderAsync(long orderId, long payerId)
     {
@@ -206,7 +206,9 @@ public sealed class PaymentRepository(Sep490Context db) : IPaymentRepository
                 t.Player.PlayerSportProfiles.Where(p => p.SportId == t.Session.SportId).Select(p => p.CurrentBand).FirstOrDefault(),
                 t.Player.PlayerSportProfiles.Where(p => p.SportId == t.Session.SportId).Select(p => p.RatingStatus).FirstOrDefault() == null
                     || t.Player.PlayerSportProfiles.Where(p => p.SportId == t.Session.SportId).Select(p => p.RatingStatus).FirstOrDefault()!.ToLower() != "rated",
-                t.CheckedInBy != null || t.Status.ToLower() == "checkedin"))
+                t.CheckedInBy != null || t.Status.ToLower() == "checkedin",
+                db.Notifications.Any(n => n.ReferenceId == t.Id && n.UserId == t.Player.UserId
+                    && n.Channel == "web" && n.ReferenceType == TicketNotifications.CheckInReminder)))
             .ToListAsync();
     }
 

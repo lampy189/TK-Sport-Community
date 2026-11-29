@@ -3,6 +3,20 @@ using TKSC.Domain.Entities;
 namespace TKSC.Application.Services.Notifications;
 public static class TicketNotifications
 {
+    public const string CheckInReminder = "ticket_check_in_reminder";
+    public const string UpcomingSessionReminder = "ticket_upcoming_session";
+
+    public static IEnumerable<Notification> CreateReminder(string kind, long ticketId, long holderId, string title) =>
+        new[] { "web", "push" }.Select(channel => new Notification
+        {
+            UserId = holderId,
+            Channel = channel,
+            ReferenceType = kind,
+            ReferenceId = ticketId,
+            Title = title,
+            Status = channel == "web" ? "unread" : "pending"
+        });
+
     public static string? Event(string before, string after, string oldOrder, string newOrder)
     {
         before = before.ToLowerInvariant();

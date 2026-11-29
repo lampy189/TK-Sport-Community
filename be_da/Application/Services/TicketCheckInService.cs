@@ -41,6 +41,9 @@ public sealed class TicketCheckInService(IPaymentRepository repository, TimeProv
             ?? throw new PaymentException(404, "Không tìm thấy buổi được phân công.");
     }
 
+    public Task SendReminderAsync(long sessionId, long ticketId, long refereeId, CancellationToken ct) =>
+        repository.SendCheckInReminderAsync(sessionId, ticketId, refereeId, clock, ct);
+
     public async Task<CheckInResult> ExecuteAsync(string? ticketCode, long actorId, bool manager, bool confirm, long? expectedSessionId = null)
     {
         var code = ticketCode?.Trim();

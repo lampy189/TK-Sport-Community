@@ -101,6 +101,7 @@ builder.Services.AddScoped<be_da.Application.Interfaces.Services.INotificationDe
 builder.Services.AddScoped<INotificationDeliveryRepository, TKSC.Infrastructure.Persistence.Repositories.NotificationDeliveryRepository>();
 builder.Services.AddScoped<FirebaseNotificationService>();
 builder.Services.AddHostedService<TKSC.Presentation.BackgroundServices.TicketPushWorker>();
+builder.Services.AddHostedService<TKSC.Presentation.BackgroundServices.SessionReminderWorker>();
 builder.Services.AddScoped<IStockStore>(services => new SqlStockStore(
     services.GetRequiredService<IConfiguration>().GetConnectionString("Sep490")
     ?? throw new InvalidOperationException("Configure ConnectionStrings:Sep490 using local secrets or environment variables."), services.GetRequiredService<IDataAccessContext>()));
