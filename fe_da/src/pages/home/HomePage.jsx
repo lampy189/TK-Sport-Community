@@ -45,6 +45,11 @@ export default function HomePage({
   );
   const [sessionId, setSessionId] = useState(() => window.history.state?.tkscHome?.role === role ? window.history.state.tkscHome.sessionId : null);
   const [browseSport, setBrowseSport] = useState(() => window.history.state?.tkscHome?.role === role ? window.history.state.tkscHome.browseSport : "ALL");
+  const [initialSurveySportId, setInitialSurveySportId] = useState(() =>
+    role === "player" && window.history.state?.tkscHome?.role === role
+      ? window.history.state.tkscHome.initialSurveySportId ?? null
+      : null,
+  );
   const assessmentDirty = useRef(false);
   const workspaceLabel = role === "staff" && ["Thanh toán", "Đổi & hoàn vé"].includes(active) ? "Sự cố" : active;
   const navigation = [
@@ -54,7 +59,7 @@ export default function HomePage({
   ];
   useEffect(() => {
     // Keep every visited workspace with its detail and filter context.
-    const snapshot = { role, active, sessionId, browseSport };
+    const snapshot = { role, active, sessionId, browseSport, initialSurveySportId };
     window.history.replaceState({ ...window.history.state, tkscHome: snapshot }, "");
     function restore(event) {
       const saved = event.state?.tkscHome;
@@ -62,16 +67,17 @@ export default function HomePage({
       setActive(restoreWorkspace(role, saved.active));
       setSessionId(saved.sessionId);
       setBrowseSport(saved.browseSport || "ALL");
+      setInitialSurveySportId(saved.initialSurveySportId ?? null);
     }
     window.addEventListener("popstate", restore);
     return () => window.removeEventListener("popstate", restore);
-  }, [role, active, sessionId, browseSport]);
+  }, [role, active, sessionId, browseSport, initialSurveySportId]);
   useLayoutEffect(() => {
     if (role === 'manager') window.scrollTo({ top: 0, behavior: 'instant' });
   }, [role, active]);
-  function remember(next, nextSession = sessionId, url = window.location.href) {
-    if (next === active && nextSession === sessionId && String(url) === window.location.href) return;
-    window.history.pushState({ tkscHome: { role, active: next, sessionId: nextSession, browseSport } }, "", url);
+  function remember(next, nextSession = sessionId, url = window.location.href, surveySportId = null) {
+    if (next === active && nextSession === sessionId && surveySportId === initialSurveySportId && String(url) === window.location.href) return;
+    window.history.pushState({ tkscHome: { role, active: next, sessionId: nextSession, browseSport, initialSurveySportId: surveySportId } }, "", url);
   }
   function confirmAssessmentExit() {
     return !assessmentDirty.current || window.confirm(
@@ -79,7 +85,7 @@ export default function HomePage({
     );
   }
 
-  function open(rawLabel, goodsOrderId) {
+  function open(rawLabel, targetId) {
     const label = rawLabel === "Tin nhắn" ? "Thông báo" : rawLabel;
     if (
       label !== "overview" &&
@@ -92,7 +98,9 @@ export default function HomePage({
     )
       return;
     if (label !== active && !confirmAssessmentExit()) return;
-    if (preview || label === "Thanh toán") remember(label);
+    const surveySportId = label === "Hồ sơ kỹ năng" ? targetId ?? null : null;
+    if (preview || label === "Thanh toán") remember(label, sessionId, window.location.href, surveySportId);
+    setInitialSurveySportId(surveySportId);
     setActive(label);
     if (!preview && label !== "Thanh toán") {
       const url = new URL(window.location.href);
@@ -104,10 +112,10 @@ export default function HomePage({
       if (label === 'Vé của tôi') url.searchParams.set('view', 'tickets');
       if (label === "Xử lý đơn hàng") {
         url.searchParams.set("view", "goods-orders");
-        if (goodsOrderId) url.searchParams.set("goodsOrderId", goodsOrderId);
+        if (targetId) url.searchParams.set("goodsOrderId", targetId);
       }
       if (["Kinh doanh", "Thống kê doanh số"].includes(label)) url.searchParams.set("view", "revenue");
-      remember(label, sessionId, url);
+      remember(label, sessionId, url, surveySportId);
     }
     window.scrollTo({ top: 0, behavior: "instant" });
   }
@@ -117,11 +125,13 @@ export default function HomePage({
     url.searchParams.delete('view');
     url.searchParams.set("view", "tickets");
     remember("Vé của tôi", sessionId, url);
+    setInitialSurveySportId(null);
     setActive("Vé của tôi");
     window.scrollTo({ top: 0, behavior: "instant" });
   }
   function selectSession(id) {
     remember("Chi tiết buổi chơi", id);
+    setInitialSurveySportId(null);
     setSessionId(id);
     setActive("Chi tiết buổi chơi");
     window.scrollTo({ top: 0, behavior: "instant" });
@@ -212,6 +222,7 @@ export default function HomePage({
               onPayment={payment}
               onSelectSession={selectSession}
               initialSport={browseSport}
+              initialSurveySportId={initialSurveySportId}
               onBrowseSport={browse}
             />
           </div>
