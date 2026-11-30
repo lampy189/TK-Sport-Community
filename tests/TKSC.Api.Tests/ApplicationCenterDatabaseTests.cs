@@ -30,6 +30,50 @@ public sealed class ApplicationCenterDatabaseTests
     private static Sep490Context Db(IDataAccessContext? scope = null) => new(new DbContextOptionsBuilder<Sep490Context>().UseSqlServer(Connection).Options, scope);
 
     [DatabaseFact]
+    public async Task ManagerCanSellNewProductAtInitialPriceAndActivateLegacyDraft()
+    {
+        await using var db = Db();
+        var manager = await db.Users.Where(u => u.Role.Code.ToLower() == "manager" && u.VenueId != null)
+            .Select(u => new { u.Id, u.VenueId }).FirstAsync();
+        var stock = new SqlStockStore(Connection, new Scope("Manager", manager.VenueId));
+        var sku = $"TEST-{Guid.NewGuid():N}".ToUpperInvariant();
+        var legacySku = $"{sku}-DRAFT";
+        try
+        {
+            var created = await stock.CreateProductAsync(new(sku, "New stock item", null, 12000, 2, 3), manager.Id, default);
+            Assert.True(created.Success);
+            Assert.True(created.Product!.IsActive);
+            Assert.Equal(3, created.Product.QuantityOnHand);
+            Assert.Equal(12000, created.Product.UnitPriceVnd);
+
+            var draft = await stock.CreateProductAsync(new(legacySku, "Legacy draft", null, 9000, 1, 0, IsActive: false), manager.Id, default);
+            Assert.True(draft.Success);
+            Assert.False(draft.Product!.IsActive);
+            var draftId = draft.Product.Id;
+            await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE dbo.products SET requires_price_approval=1 WHERE id={draftId}");
+            var activated = await stock.UpdateProductAsync(draftId, new("Legacy draft", null, 9000, 1, true), default);
+            Assert.True(activated.Success);
+            Assert.True(activated.Product!.IsActive);
+            var changedPrice = await stock.UpdateProductAsync(draftId, new("Legacy draft", null, 10000, 1, true), default);
+            Assert.False(changedPrice.Success);
+
+            var products = await db.Products.Where(p => p.Sku == sku || p.Sku == legacySku).ToListAsync();
+            Assert.Equal(2, products.Count);
+            Assert.All(products, p => Assert.False(p.RequiresPriceApproval));
+        }
+        finally
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                DELETE m FROM dbo.stock_movements m JOIN dbo.stock_items s ON s.id=m.stock_item_id
+                JOIN dbo.products p ON p.id=s.product_id WHERE p.sku IN ({sku},{legacySku});
+                DELETE s FROM dbo.stock_items s JOIN dbo.products p ON p.id=s.product_id WHERE p.sku IN ({sku},{legacySku});
+                DELETE u FROM dbo.product_units u JOIN dbo.products p ON p.id=u.product_id WHERE p.sku IN ({sku},{legacySku});
+                DELETE dbo.products WHERE sku IN ({sku},{legacySku});
+                """);
+        }
+    }
+
+    [DatabaseFact]
     public async Task PersonnelQueriesAreScopedWithSqlPolicyOffAndOwnerSeesBothCenters()
     {
         await using var all = Db();

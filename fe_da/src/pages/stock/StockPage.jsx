@@ -473,6 +473,7 @@ function ProductDialog({ product, photoRevision, onPhotoChanged, onClose, onSave
             ...details,
             sku: form.sku.trim().toUpperCase(),
             initialQuantity: Number(form.initialQuantity),
+            isActive: form.isActive,
           });
       if (!editing && photo) {
         try {
@@ -649,16 +650,10 @@ function ProductDialog({ product, photoRevision, onPhotoChanged, onClose, onSave
             <Plus size={15} aria-hidden="true" /> Thêm đơn vị
           </button>
         </fieldset>
-        {editing && (
-          <label className="stock-check">
-            <input
-              type="checkbox"
-              checked={form.isActive}
-              onChange={set("isActive")}
-            />
-            Đang kinh doanh
-          </label>
-        )}
+        <label className="stock-check">
+          <input type="checkbox" checked={form.isActive} onChange={set("isActive")} />
+          Đang kinh doanh
+        </label>
         {editing && (
           <p className="stock-hint">
             Số lượng tồn chỉ thay đổi qua phiếu nhập/xuất để giữ lịch sử.
