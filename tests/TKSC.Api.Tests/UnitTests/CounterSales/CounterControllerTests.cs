@@ -14,7 +14,7 @@ namespace TKSC.Api.Tests.CounterSales;
 
 public sealed class CounterControllerTests
 {
-    [Fact]
+    [Fact] // UT-CT-007
     public async Task StoreControllerRejectsInvalidCsrfWithoutCreatingCart()
     {
         var service = new StoreStub();
@@ -24,7 +24,7 @@ public sealed class CounterControllerTests
         Assert.Equal(0, service.Calls);
     }
 
-    [Fact]
+    [Fact] // UT-CT-006
     public async Task StoreControllerPassesActorLinesAndIdempotencyKeyToService()
     {
         var service = new StoreStub();
@@ -40,8 +40,8 @@ public sealed class CounterControllerTests
     }
 
     [Theory]
-    [InlineData(false, true)]
-    [InlineData(true, false)]
+    [InlineData(false, true)] // UT-CT-002
+    [InlineData(true, false)] // UT-CT-003
     public async Task CashEndpointRejectsMissingHeaderOrInvalidCsrfBeforePayment(bool header, bool csrf)
     {
         var repo = new PlayerGoodsPaymentTests.Repo();
@@ -53,7 +53,7 @@ public sealed class CounterControllerTests
         Assert.Empty(repo.Order.Payments);
     }
 
-    [Fact]
+    [Fact] // UT-CT-001
     public async Task CashEndpointPassesAuthenticatedStaffIdAndAmountToService()
     {
         var repo = new PlayerGoodsPaymentTests.Repo();
@@ -64,7 +64,7 @@ public sealed class CounterControllerTests
         Assert.Equal(22, Assert.Single(repo.Order.Payments).ConfirmedBy);
     }
 
-    [Fact]
+    [Fact] // UT-CT-004
     public async Task HandoverEndpointRejectsInvalidCsrfBeforeConsumingStock()
     {
         var repo = new PlayerGoodsPaymentTests.Repo();
@@ -74,7 +74,24 @@ public sealed class CounterControllerTests
         Assert.Equal(0, repo.Consumed);
     }
 
-    [Fact]
+    [Fact] // UT-CT-008
+    public async Task HandoverEndpointDeliversPaidInvoicedOrderAsStaff()
+    {
+        var repo = new PlayerGoodsPaymentTests.Repo();
+        repo.Order.BuyerId = null;
+        var service = new GoodsPaymentService(repo, new PlayerGoodsPaymentTests.Gateway(), TimeProvider.System);
+        await service.CashAsync(3, 22, 50000, default);
+        await service.InvoiceAsync(3, 22, default);
+        var controller = new GoodsHandoverController(service, new AntiforgeryStub(true)) { ControllerContext = Context() };
+
+        var response = Assert.IsType<OkObjectResult>(await controller.Deliver(3, default));
+
+        Assert.Equal("Delivered", Assert.IsType<GoodsOrderView>(response.Value).HandoverState);
+        Assert.Equal(1, repo.Consumed);
+        Assert.Single(repo.Audits, a => a.Action == "goods_delivered" && a.ActorId == 22);
+    }
+
+    [Fact] // UT-CT-005
     public async Task RecoveryEndpointPassesActionAndAuthenticatedActorToService()
     {
         var service = new RecoveryStub();

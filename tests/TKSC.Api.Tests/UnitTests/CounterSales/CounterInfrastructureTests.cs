@@ -15,7 +15,22 @@ namespace TKSC.Api.Tests.CounterSales;
 
 public sealed class CounterInfrastructureTests
 {
-    [Fact]
+    [Fact] // UT-IN-011
+    public void GatewayBuildsGoodsRequestWithConfiguredUrlsAndPaymentCode()
+    {
+        var config = Configuration();
+        config["Payments:PayOS:OrderCodeNamespace"] = "0";
+        var gateway = new PayOsGateway(config, new PayOsClientFactory(config));
+
+        var request = gateway.BuildRequest(12, 42, 50000, new DateTimeOffset(2026, 11, 26, 3, 15, 0, TimeSpan.Zero), goods: true);
+
+        Assert.Equal(12, request.OrderCode);
+        Assert.Equal(50000, request.Amount);
+        Assert.Equal("https://example.test/return?goodsOrderId=42", request.ReturnUrl);
+        Assert.Equal("https://example.test/cancel?goodsOrderId=42", request.CancelUrl);
+    }
+
+    [Fact] // UT-IN-010
     public async Task StoreRepositoryReturnsExistingCartForSameActorKeyAndFingerprint()
     {
         await using var db = CreateContext();
@@ -44,7 +59,7 @@ public sealed class CounterInfrastructureTests
         Assert.Null(await repository.FindIdempotentCartAsync(23, "counter-key", "same", default));
     }
 
-    [Fact]
+    [Fact] // UT-IN-008
     public async Task StoreRepositoryRejectsKeyReusedForDifferentCart()
     {
         await using var db = CreateContext();
@@ -63,7 +78,7 @@ public sealed class CounterInfrastructureTests
         Assert.Contains("IDEMPOTENCY_KEY_REUSED", JsonSerializer.Serialize(result.Value));
     }
 
-    [Fact]
+    [Fact] // UT-IN-009
     public async Task StoreRepositoryReportsMissingSavedOrderRatherThanCreatingAnother()
     {
         await using var db = CreateContext();
@@ -82,9 +97,9 @@ public sealed class CounterInfrastructureTests
     }
 
     [Theory]
-    [InlineData("Payments:PayOS:ClientId")]
-    [InlineData("Payments:PayOS:ApiKey")]
-    [InlineData("Payments:PayOS:ChecksumKey")]
+    [InlineData("Payments:PayOS:ClientId")] // UT-IN-004
+    [InlineData("Payments:PayOS:ApiKey")] // UT-IN-002
+    [InlineData("Payments:PayOS:ChecksumKey")] // UT-IN-003
     public void GatewayRejectsMissingRequiredConfiguration(string missingKey)
     {
         var config = Configuration();
@@ -94,9 +109,9 @@ public sealed class CounterInfrastructureTests
     }
 
     [Theory]
-    [InlineData("http://public.example.test/return")]
-    [InlineData("not-a-url")]
-    [InlineData("file:///C:/test")]
+    [InlineData("http://public.example.test/return")] // UT-IN-006
+    [InlineData("not-a-url")] // UT-IN-007
+    [InlineData("file:///C:/test")] // UT-IN-005
     public void GatewayRejectsUnsafeReturnUrl(string returnUrl)
     {
         var config = Configuration();
@@ -105,7 +120,7 @@ public sealed class CounterInfrastructureTests
         Assert.Throws<GatewayException>(() => gateway.ValidateConfiguration());
     }
 
-    [Fact]
+    [Fact] // UT-IN-001
     public void GatewayAllowsLoopbackHttpForDevelopmentAndKeepsGoodsReturnSeparate()
     {
         var config = Configuration();

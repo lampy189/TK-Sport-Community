@@ -15,11 +15,11 @@ namespace TKSC.Api.Tests.SessionScheduling;
 public sealed class SessionSchedulingTests
 {
     [Theory]
-    [InlineData(0, 22, 1, 1, 1)]
-    [InlineData(5, 0, 1, 1, 1)]
-    [InlineData(5, 22, 0, 1, 1)]
-    [InlineData(5, 22, 1, 0, 1)]
-    [InlineData(5, 22, 1, 1, 0)]
+    [InlineData(0, 22, 1, 1, 1)] // UT-SS-S-020
+    [InlineData(5, 0, 1, 1, 1)] // UT-SS-S-021
+    [InlineData(5, 22, 0, 1, 1)] // UT-SS-S-022
+    [InlineData(5, 22, 1, 0, 1)] // UT-SS-S-023
+    [InlineData(5, 22, 1, 1, 0)] // UT-SS-S-024
     public async Task SaveRejectsMissingIdentifiersBeforeRepository(long venue, long actor, long sport, long court, long slot)
     {
         var repo = new Repository();
@@ -31,7 +31,7 @@ public sealed class SessionSchedulingTests
         Assert.Equal(0, repo.Calls);
     }
 
-    [Fact]
+    [Fact] // UT-SS-S-025
     public async Task SaveRejectsPastDateBeforeRepository()
     {
         var repo = new Repository();
@@ -43,10 +43,10 @@ public sealed class SessionSchedulingTests
     }
 
     [Theory]
-    [InlineData(0, 0, 0)]
-    [InlineData(9, 0, 0)]
-    [InlineData(8, -1, 0)]
-    [InlineData(8, 0, 101)]
+    [InlineData(0, 0, 0)] // UT-SS-S-016
+    [InlineData(9, 0, 0)] // UT-SS-S-019
+    [InlineData(8, -1, 0)] // UT-SS-S-018
+    [InlineData(8, 0, 101)] // UT-SS-S-017
     public async Task SaveRejectsInvalidCapacityPriceOrBand(short capacity, int price, int bandLength)
     {
         var repo = new Repository();
@@ -59,9 +59,9 @@ public sealed class SessionSchedulingTests
     }
 
     [Theory]
-    [InlineData(null, null)]
-    [InlineData("  ", null)]
-    [InlineData(" B2 ", "B2")]
+    [InlineData(null, null)] // UT-SS-S-015
+    [InlineData("  ", null)] // UT-SS-S-013
+    [InlineData(" B2 ", "B2")] // UT-SS-S-014
     public async Task SaveNormalizesBandAndForwardsCreateOrUpdate(string? band, string? expected)
     {
         var repo = new Repository { Result = OperationResult.Created(new { id = 12 }) };
@@ -78,8 +78,8 @@ public sealed class SessionSchedulingTests
     }
 
     [Theory]
-    [InlineData(1, 0, 100)]
-    [InlineData(8, 100000, 0)]
+    [InlineData(1, 0, 100)] // UT-SS-S-011
+    [InlineData(8, 100000, 0)] // UT-SS-S-012
     public async Task SaveAcceptsCapacityAndBandBoundaries(short capacity, int price, int bandLength)
     {
         var repo = new Repository();
@@ -95,13 +95,13 @@ public sealed class SessionSchedulingTests
     }
 
     [Theory]
-    [InlineData(0, 22, 12, "valid")]
-    [InlineData(5, 0, 12, "valid")]
-    [InlineData(5, 22, 0, "valid")]
-    [InlineData(5, 22, 12, "zero-referee")]
-    [InlineData(5, 22, 12, "negative-staff")]
-    [InlineData(5, 22, 12, "duplicate-referee")]
-    [InlineData(5, 22, 12, "duplicate-staff")]
+    [InlineData(0, 22, 12, "valid")] // UT-SS-S-003
+    [InlineData(5, 0, 12, "valid")] // UT-SS-S-004
+    [InlineData(5, 22, 0, "valid")] // UT-SS-S-005
+    [InlineData(5, 22, 12, "zero-referee")] // UT-SS-S-009
+    [InlineData(5, 22, 12, "negative-staff")] // UT-SS-S-008
+    [InlineData(5, 22, 12, "duplicate-referee")] // UT-SS-S-006
+    [InlineData(5, 22, 12, "duplicate-staff")] // UT-SS-S-007
     public async Task AssignRejectsInvalidIdentifiersAndDuplicates(long venue, long actor, long session, string scenario)
     {
         var repo = new Repository();
@@ -120,7 +120,7 @@ public sealed class SessionSchedulingTests
         Assert.Equal(0, repo.Calls);
     }
 
-    [Fact]
+    [Fact] // UT-SS-S-001
     public async Task AssignConvertsNullListsToEmptyAndForwardsRepositoryConflict()
     {
         var repo = new Repository { Result = OperationResult.Conflict(new { code = "PERSONNEL_CONFLICT" }) };
@@ -136,7 +136,7 @@ public sealed class SessionSchedulingTests
         Assert.Equal(cts.Token, repo.Token);
     }
 
-    [Fact]
+    [Fact] // UT-SS-S-002
     public async Task AssignForwardsDistinctRefereesAndStaff()
     {
         var repo = new Repository();
@@ -150,9 +150,9 @@ public sealed class SessionSchedulingTests
     }
 
     [Theory]
-    [InlineData(0, 22, 12)]
-    [InlineData(5, 0, 12)]
-    [InlineData(5, 22, 0)]
+    [InlineData(0, 22, 12)] // UT-SS-S-028
+    [InlineData(5, 0, 12)] // UT-SS-S-029
+    [InlineData(5, 22, 0)] // UT-SS-S-030
     public async Task StatusRejectsInvalidIdentifiers(long venue, long actor, long session)
     {
         var repo = new Repository();
@@ -163,8 +163,8 @@ public sealed class SessionSchedulingTests
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
+    [InlineData(true)] // UT-SS-S-027
+    [InlineData(false)] // UT-SS-S-026
     public async Task StatusForwardsOpenFlagAndRepositoryResult(bool open)
     {
         var repo = new Repository { Result = OperationResult.Conflict(new { code = "RESOURCE_CONFLICT" }) };
@@ -179,7 +179,24 @@ public sealed class SessionSchedulingTests
         Assert.Equal(cts.Token, repo.Token);
     }
 
-    [Fact]
+    [Fact] // UT-SS-S-031
+    public async Task StatusReturnsSuccessfulSessionAndForwardsOpenRequest()
+    {
+        var payload = new { id = 12 };
+        var repo = new Repository { Result = OperationResult.Success(payload) };
+        using var cts = new CancellationTokenSource();
+
+        var result = await new SessionManagementService(repo).SetStatusAsync(5, 22, 12, true, cts.Token);
+
+        Assert.Same(repo.Result, result);
+        Assert.Same(payload, result.Value);
+        Assert.Equal(1, repo.Calls);
+        Assert.Equal((5, 22, 12), (repo.VenueId, repo.ActorId, repo.SessionId));
+        Assert.True(repo.Open);
+        Assert.Equal(cts.Token, repo.Token);
+    }
+
+    [Fact] // UT-SS-S-010
     public async Task OptionsForwardVenueAndCancellationToken()
     {
         var repo = new Repository();
@@ -193,11 +210,11 @@ public sealed class SessionSchedulingTests
     }
 
     [Theory]
-    [InlineData("create")]
-    [InlineData("update")]
-    [InlineData("assign")]
-    [InlineData("open")]
-    [InlineData("close")]
+    [InlineData("create")] // UT-SS-C-011
+    [InlineData("update")] // UT-SS-C-013
+    [InlineData("assign")] // UT-SS-C-009
+    [InlineData("open")] // UT-SS-C-012
+    [InlineData("close")] // UT-SS-C-010
     public async Task MutationsRejectInvalidCsrfBeforeCallingService(string action)
     {
         var repo = new Repository();
@@ -210,9 +227,9 @@ public sealed class SessionSchedulingTests
     }
 
     [Theory]
-    [InlineData(null, "22")]
-    [InlineData(5L, null)]
-    [InlineData(5L, "not-a-number")]
+    [InlineData(null, "22")] // UT-SS-C-007
+    [InlineData(5L, null)] // UT-SS-C-006
+    [InlineData(5L, "not-a-number")] // UT-SS-C-005
     public async Task CreateRequiresCenterAndNumericActor(long? venue, string? actor)
     {
         var repo = new Repository();
@@ -222,7 +239,7 @@ public sealed class SessionSchedulingTests
         Assert.Equal(0, repo.Calls);
     }
 
-    [Fact]
+    [Fact] // UT-SS-C-014
     public async Task OptionsWithoutCenterReturnsBadRequest()
     {
         var repo = new Repository();
@@ -232,7 +249,21 @@ public sealed class SessionSchedulingTests
         Assert.Equal(0, repo.Calls);
     }
 
-    [Fact]
+    [Fact] // UT-SS-C-015
+    public async Task OptionsReturnsRepositoryOptionsForCurrentCenter()
+    {
+        var repo = new Repository();
+        using var cts = new CancellationTokenSource();
+
+        var response = Assert.IsType<OkObjectResult>(await Controller(repo, true, 5, "22").Options(cts.Token));
+
+        Assert.Same(repo.Options, response.Value);
+        Assert.Equal(1, repo.Calls);
+        Assert.Equal(5, repo.VenueId);
+        Assert.Equal(cts.Token, repo.Token);
+    }
+
+    [Fact] // UT-SS-C-008
     public async Task CreateReturnsCreatedAndPassesCenterActorAndRequest()
     {
         var payload = new { id = 12 };
@@ -248,10 +279,10 @@ public sealed class SessionSchedulingTests
     }
 
     [Theory]
-    [InlineData("update")]
-    [InlineData("assign")]
-    [InlineData("open")]
-    [InlineData("close")]
+    [InlineData("update")] // UT-SS-C-004
+    [InlineData("assign")] // UT-SS-C-001
+    [InlineData("open")] // UT-SS-C-003
+    [InlineData("close")] // UT-SS-C-002
     public async Task ControllerPreservesRepositoryConflict(string action)
     {
         var payload = new { code = "test_conflict" };

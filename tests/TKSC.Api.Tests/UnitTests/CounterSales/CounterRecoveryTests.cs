@@ -14,8 +14,8 @@ public sealed class CounterRecoveryTests
     private const string Evidence = "Verified bank transaction";
 
     [Theory]
-    [InlineData("")]
-    [InlineData("short")]
+    [InlineData("")] // UT-RC-006
+    [InlineData("short")] // UT-RC-007
     public async Task InvalidEvidenceDoesNotAccessPaymentOrGateway(string evidence)
     {
         var (service, repo, _, gateway) = Setup();
@@ -26,7 +26,7 @@ public sealed class CounterRecoveryTests
         Assert.Empty(repo.AuditActions);
     }
 
-    [Fact]
+    [Fact] // UT-RC-009
     public async Task PayerCannotApproveOwnTransaction()
     {
         var (service, repo, _, gateway) = Setup();
@@ -37,7 +37,7 @@ public sealed class CounterRecoveryTests
         Assert.Equal(0, gateway.Calls);
     }
 
-    [Fact]
+    [Fact] // UT-RC-010
     public async Task UnsupportedActionIsRejectedBeforeGatewayOrAudit()
     {
         var (service, repo, _, gateway) = Setup();
@@ -47,7 +47,7 @@ public sealed class CounterRecoveryTests
         Assert.Equal(0, gateway.Calls);
     }
 
-    [Fact]
+    [Fact] // UT-RC-008
     public async Task NoteRecordsRequestAndNoteWithoutChangingPayment()
     {
         var (service, repo, _, gateway) = Setup();
@@ -57,11 +57,26 @@ public sealed class CounterRecoveryTests
         Assert.Equal(0, gateway.Calls);
     }
 
+    [Fact] // UT-RC-012
+    public async Task NoteOnPaidPaymentReturnsPaidWithoutGatewayOrStateChange()
+    {
+        var (service, repo, _, gateway) = Setup();
+        repo.Payment.Status = "paid";
+
+        var result = await service.ActAsync(4, 22, "note", new(Evidence, null), default);
+
+        using var json = JsonDocument.Parse(JsonSerializer.Serialize(result));
+        Assert.Equal("paid", json.RootElement.GetProperty("status").GetString());
+        Assert.Equal("paid", repo.Payment.Status);
+        Assert.Equal(new[] { "payment_recovery_requested", "payment_recovery_note" }, repo.AuditActions);
+        Assert.Equal(0, gateway.Calls);
+    }
+
     [Theory]
-    [InlineData("amount")]
-    [InlineData("currency")]
-    [InlineData("link")]
-    [InlineData("status")]
+    [InlineData("amount")] // UT-RC-001
+    [InlineData("currency")] // UT-RC-002
+    [InlineData("link")] // UT-RC-003
+    [InlineData("status")] // UT-RC-004
     public async Task ApprovalRejectsUnverifiedOrMismatchedBankEvidence(string scenario)
     {
         var (service, repo, goodsRepo, gateway) = Setup();
@@ -81,7 +96,7 @@ public sealed class CounterRecoveryTests
         Assert.Equal(0, goodsRepo.Consumed);
     }
 
-    [Fact]
+    [Fact] // UT-RC-011
     public async Task VerifiedGoodsRecoveryApprovesMatchingPaymentAndRecordsOutcome()
     {
         var (service, repo, goodsRepo, _) = Setup();
@@ -95,7 +110,7 @@ public sealed class CounterRecoveryTests
         Assert.Contains(goodsRepo.Audits, a => a.Action == "goods_review_approved");
     }
 
-    [Fact]
+    [Fact] // UT-RC-005
     public async Task GatewayFailureIsRecordedAndPropagated()
     {
         var (service, repo, _, gateway) = Setup();

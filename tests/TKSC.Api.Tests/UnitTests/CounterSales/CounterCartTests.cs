@@ -12,12 +12,32 @@ public sealed class CounterCartTests
     private const string Key = "counter-sale-key-123456";
     private static readonly DateTimeOffset Now = new(2026, 11, 26, 3, 0, 0, TimeSpan.Zero);
 
+    [Fact] // UT-CC-017
+    public async Task SingleProductCartCreatesUnpaidOrderWithExpectedTotalAndExpiry()
+    {
+        var repo = new CartRepository();
+
+        var result = await Service(repo).CreateCartAsync(new([new(1, 2)]), 22, false, null, true, 5, Key, default);
+
+        Assert.Equal(OperationOutcome.Created, result.Outcome);
+        var order = Assert.IsType<Order>(result.Value);
+        Assert.Same(repo.SavedOrder, order);
+        Assert.Equal(4000, order.TotalAmount);
+        Assert.Equal(22, order.StaffId);
+        Assert.Null(order.BuyerId);
+        Assert.Equal("Cart", order.Status);
+        Assert.Equal("Unpaid", order.PaymentState);
+        Assert.Equal(2, Assert.Single(repo.Lines).Quantity);
+        Assert.Equal(Now.AddMinutes(15), repo.ExpiresAt);
+        Assert.Equal(1, repo.SaveCalls);
+    }
+
     [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    [InlineData("short")]
-    [InlineData("counter sale with spaces")]
-    [InlineData("counter-sale-invalid!")]
+    [InlineData(null)] // UT-CC-008
+    [InlineData("")] // UT-CC-004
+    [InlineData("short")] // UT-CC-007
+    [InlineData("counter sale with spaces")] // UT-CC-005
+    [InlineData("counter-sale-invalid!")] // UT-CC-006
     public async Task InvalidIdempotencyKeyIsRejectedBeforeRepositoryAccess(string? key)
     {
         var repo = new CartRepository();
@@ -29,10 +49,10 @@ public sealed class CounterCartTests
     }
 
     [Theory]
-    [InlineData(0, 1)]
-    [InlineData(-1, 1)]
-    [InlineData(1, 0)]
-    [InlineData(1, -1)]
+    [InlineData(0, 1)] // UT-CC-009
+    [InlineData(-1, 1)] // UT-CC-012
+    [InlineData(1, 0)] // UT-CC-010
+    [InlineData(1, -1)] // UT-CC-011
     public async Task InvalidProductOrQuantityIsRejected(long productId, short quantity)
     {
         var repo = new CartRepository();
@@ -43,7 +63,7 @@ public sealed class CounterCartTests
         Assert.Null(repo.SavedOrder);
     }
 
-    [Fact]
+    [Fact] // UT-CC-003
     public async Task EmptyCartAndQuantityOverflowAreRejected()
     {
         var repo = new CartRepository();
@@ -53,7 +73,7 @@ public sealed class CounterCartTests
         Assert.Equal(0, repo.LookupCalls);
     }
 
-    [Fact]
+    [Fact] // UT-CC-001
     public async Task CartAggregatesLinesAndSavesFixedPriceAndExpiry()
     {
         var repo = new CartRepository();
@@ -71,7 +91,7 @@ public sealed class CounterCartTests
         Assert.Equal(Now.AddMinutes(15), repo.ExpiresAt);
     }
 
-    [Fact]
+    [Fact] // UT-CC-016
     public async Task SameCartLinesHaveSameFingerprintRegardlessOfOrderOrGrouping()
     {
         var repo = new CartRepository();
@@ -82,7 +102,7 @@ public sealed class CounterCartTests
         Assert.Equal(firstFingerprint, repo.Fingerprint);
     }
 
-    [Fact]
+    [Fact] // UT-CC-015
     public async Task PreviousResultReturnsWithoutLookingUpProductsOrSavingAnotherOrder()
     {
         var repo = new CartRepository { Previous = OperationResult.Success("existing order") };
@@ -93,7 +113,7 @@ public sealed class CounterCartTests
         Assert.Null(repo.SavedOrder);
     }
 
-    [Fact]
+    [Fact] // UT-CC-013
     public async Task MissingCenterOrProductOutsideCenterIsRejected()
     {
         var repo = new CartRepository { Allowed = [1] };
@@ -104,7 +124,7 @@ public sealed class CounterCartTests
         Assert.Null(repo.SavedOrder);
     }
 
-    [Fact]
+    [Fact] // UT-CC-014
     public async Task MissingProductOrInsufficientStockDoesNotSaveOrder()
     {
         var repo = new CartRepository { Allowed = [1, 99] };
@@ -114,7 +134,7 @@ public sealed class CounterCartTests
         Assert.Null(repo.SavedOrder);
     }
 
-    [Fact]
+    [Fact] // UT-CC-002
     public async Task CartRejectsTotalBeyondInt32WithoutSaving()
     {
         var repo = new CartRepository();
@@ -142,6 +162,7 @@ public sealed class CounterCartTests
         public OperationResult? Previous;
         public int LookupCalls;
         public int ProductCalls;
+        public int SaveCalls;
         public Order? SavedOrder;
         public List<StoreCartItemResult> Lines = [];
         public DateTimeOffset ExpiresAt;
@@ -162,6 +183,7 @@ public sealed class CounterCartTests
         }
         public Task<OperationResult> SaveCartAsync(Order order, List<StoreCartItemResult> lines, List<Product> products, long actorId, bool scoped, long? venueId, string key, string fingerprint, DateTimeOffset expiresAt, CancellationToken ct)
         {
+            SaveCalls++;
             SavedOrder = order;
             Lines = lines;
             ExpiresAt = expiresAt;

@@ -8,10 +8,28 @@ namespace TKSC.Api.Tests.CounterSales;
 
 public sealed class CounterPaymentTests
 {
+    [Fact] // UT-GP-019
+    public async Task CashRecordsExactPaymentAndPaidLineAudits()
+    {
+        var (service, repo, _) = Setup();
+
+        var result = await service.CashAsync(3, 22, 50000, default);
+
+        Assert.Equal("Paid", result.PaymentState);
+        Assert.Equal("Paid", result.Status);
+        var payment = Assert.Single(repo.Order.Payments);
+        Assert.Equal("cash", payment.Method);
+        Assert.Equal("paid", payment.Status);
+        Assert.Equal(50000, payment.AmountVnd);
+        Assert.Equal(22, payment.ConfirmedBy);
+        Assert.Single(repo.Audits, a => a.Action == "goods_cash_confirmed" && a.ActorId == 22);
+        Assert.Single(repo.Audits, a => a.Action == "goods_paid_lines" && a.ActorId == 22);
+    }
+
     [Theory]
-    [InlineData(0)]
-    [InlineData(49999)]
-    [InlineData(50001)]
+    [InlineData(0)] // UT-GP-003
+    [InlineData(49999)] // UT-GP-004
+    [InlineData(50001)] // UT-GP-005
     public async Task CashRejectsAmountOtherThanExactTotal(int received)
     {
         var (service, repo, _) = Setup();
@@ -22,7 +40,7 @@ public sealed class CounterPaymentTests
         Assert.Empty(repo.Audits);
     }
 
-    [Fact]
+    [Fact] // UT-GP-011
     public async Task ExpiredHoldPreventsCashFromBeingRecorded()
     {
         var (service, repo, _) = Setup();
@@ -33,7 +51,7 @@ public sealed class CounterPaymentTests
         Assert.Equal("Unpaid", repo.Order.PaymentState);
     }
 
-    [Fact]
+    [Fact] // UT-GP-015
     public async Task PendingTransferCannotBeReplacedWithCash()
     {
         var (service, repo, _) = Setup();
@@ -44,7 +62,7 @@ public sealed class CounterPaymentTests
         Assert.Equal("Pending", repo.Order.PaymentState);
     }
 
-    [Fact]
+    [Fact] // UT-GP-006
     public async Task CheckoutPersistsPaymentAndSnapshotBeforeCallingGateway()
     {
         var (service, repo, gateway) = Setup();
@@ -63,10 +81,10 @@ public sealed class CounterPaymentTests
     }
 
     [Theory]
-    [InlineData("wrong-id")]
-    [InlineData("wrong-amount")]
-    [InlineData("empty-link")]
-    [InlineData("insecure-url")]
+    [InlineData("wrong-id")] // UT-GP-010
+    [InlineData("wrong-amount")] // UT-GP-009
+    [InlineData("empty-link")] // UT-GP-007
+    [InlineData("insecure-url")] // UT-GP-008
     public async Task CheckoutRejectsUnexpectedGatewayResponse(string scenario)
     {
         var (service, repo, gateway) = Setup();
@@ -83,7 +101,7 @@ public sealed class CounterPaymentTests
         Assert.Equal("Pending", repo.Order.PaymentState);
     }
 
-    [Fact]
+    [Fact] // UT-GP-018
     public async Task UnknownWebhookDoesNotChangeTheGoodsOrder()
     {
         var (service, repo, gateway) = Setup();
@@ -95,7 +113,7 @@ public sealed class CounterPaymentTests
         Assert.Equal(0, gateway.GetCalls);
     }
 
-    [Fact]
+    [Fact] // UT-GP-017
     public async Task ReplayedVerifiedWebhookDoesNotRecordMoneyTwice()
     {
         var (service, repo, gateway) = Setup();
@@ -112,7 +130,7 @@ public sealed class CounterPaymentTests
         Assert.Single(repo.Audits, a => a.Action == "goods_transfer_confirmed" && a.EntityType == "GoodsOrder");
     }
 
-    [Fact]
+    [Fact] // UT-GP-013
     public async Task InvoiceRejectsChangedPaidLines()
     {
         var (service, repo, _) = Setup();
@@ -126,7 +144,7 @@ public sealed class CounterPaymentTests
         Assert.Equal("Paid", repo.Order.Status);
     }
 
-    [Fact]
+    [Fact] // UT-GP-012
     public async Task HandoverRejectsChangedInvoicedLinesWithoutConsumingStock()
     {
         var (service, repo, _) = Setup();
@@ -140,7 +158,7 @@ public sealed class CounterPaymentTests
         Assert.NotEqual("Delivered", repo.Order.HandoverState);
     }
 
-    [Fact]
+    [Fact] // UT-GP-016
     public async Task ReceiptBeforeDeliveryIsRejectedWithoutStockMovement()
     {
         var (service, repo, _) = Setup();
@@ -151,8 +169,8 @@ public sealed class CounterPaymentTests
     }
 
     [Theory]
-    [InlineData("Paid")]
-    [InlineData("NeedsReview")]
+    [InlineData("Paid")] // UT-GP-002
+    [InlineData("NeedsReview")] // UT-GP-001
     public async Task CancelCannotReleasePaidOrReviewedOrders(string state)
     {
         var (service, repo, _) = Setup();
@@ -163,7 +181,7 @@ public sealed class CounterPaymentTests
         Assert.NotEqual("Cancelled", repo.Order.Status);
     }
 
-    [Fact]
+    [Fact] // UT-GP-014
     public async Task MissingOrderDoesNotContactGateway()
     {
         var (service, _, gateway) = Setup();

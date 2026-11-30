@@ -10,9 +10,9 @@ namespace TKSC.Api.Tests.InventoryWorkflows;
 public sealed class SessionSupplyWorkflowTests
 {
     [Theory]
-    [InlineData(0, 1)]
-    [InlineData(1, 0)]
-    [InlineData(1, 100001)]
+    [InlineData(0, 1)] // UT-SUP-004
+    [InlineData(1, 0)] // UT-SUP-005
+    [InlineData(1, 100001)] // UT-SUP-006
     public async Task InvalidRequestDoesNotReachStore(long productId, int quantity)
     {
         var store = new Store();
@@ -22,7 +22,7 @@ public sealed class SessionSupplyWorkflowTests
         Assert.Equal(0, store.Calls);
     }
 
-    [Fact]
+    [Fact] // UT-SUP-031
     public async Task ValidRequestForwardsRefereeSessionAndUnit()
     {
         var store = new Store();
@@ -37,9 +37,9 @@ public sealed class SessionSupplyWorkflowTests
     }
 
     [Theory]
-    [InlineData(0, null)]
-    [InlineData(100001, null)]
-    [InlineData(null, "Tube")]
+    [InlineData(0, null)] // UT-SUP-001
+    [InlineData(100001, null)] // UT-SUP-002
+    [InlineData(null, "Tube")] // UT-SUP-003
     public async Task InvalidIssueFromRequestDoesNotReachStore(int? quantity, string? unit)
     {
         var store = new Store();
@@ -49,7 +49,7 @@ public sealed class SessionSupplyWorkflowTests
         Assert.Equal(0, store.Calls);
     }
 
-    [Fact]
+    [Fact] // UT-SUP-017
     public async Task IssueRequestForwardsOptionalQuantityAndStoreConflict()
     {
         var store = new Store { Result = SupplyResult.Fail("INSUFFICIENT_STOCK", "not enough") };
@@ -62,9 +62,9 @@ public sealed class SessionSupplyWorkflowTests
     }
 
     [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    [InlineData("  ")]
+    [InlineData(null)] // UT-SUP-022
+    [InlineData("")] // UT-SUP-021
+    [InlineData("  ")] // UT-SUP-020
     public async Task RejectRequiresReasonBeforeStore(string? note)
     {
         var store = new Store();
@@ -74,7 +74,7 @@ public sealed class SessionSupplyWorkflowTests
         Assert.Equal(0, store.Calls);
     }
 
-    [Fact]
+    [Fact] // UT-SUP-023
     public async Task RejectTrimsReasonAndForwardsIdentity()
     {
         var store = new Store();
@@ -86,10 +86,10 @@ public sealed class SessionSupplyWorkflowTests
     }
 
     [Theory]
-    [InlineData(-1, 0)]
-    [InlineData(100001, 0)]
-    [InlineData(0, -1)]
-    [InlineData(0, 100001)]
+    [InlineData(-1, 0)] // UT-SUP-011
+    [InlineData(100001, 0)] // UT-SUP-012
+    [InlineData(0, -1)] // UT-SUP-009
+    [InlineData(0, 100001)] // UT-SUP-010
     public async Task InvalidUsageDoesNotReachStore(int used, int returned)
     {
         var store = new Store();
@@ -98,7 +98,7 @@ public sealed class SessionSupplyWorkflowTests
         Assert.Equal(0, store.Calls);
     }
 
-    [Fact]
+    [Fact] // UT-SUP-030
     public async Task UsageForwardsOptionalReturnAndRepositoryLimitError()
     {
         var store = new Store { Result = SupplyResult.Fail("USE_EXCEEDS_ISSUED", "exceeds") };
@@ -111,8 +111,8 @@ public sealed class SessionSupplyWorkflowTests
     }
 
     [Theory]
-    [InlineData(-1)]
-    [InlineData(100001)]
+    [InlineData(-1)] // UT-SUP-007
+    [InlineData(100001)] // UT-SUP-008
     public async Task InvalidReturnDoesNotReachStore(int quantity)
     {
         var store = new Store();
@@ -122,8 +122,8 @@ public sealed class SessionSupplyWorkflowTests
     }
 
     [Theory]
-    [InlineData(0)]
-    [InlineData(3)]
+    [InlineData(0)] // UT-SUP-018
+    [InlineData(3)] // UT-SUP-019
     public async Task ReconcileForwardsPhysicalReturnAndStoreResult(int quantity)
     {
         var store = new Store { Result = SupplyResult.Fail("RETURN_EXCEEDS_ISSUED", "exceeds") };
@@ -135,10 +135,29 @@ public sealed class SessionSupplyWorkflowTests
         Assert.Equal(1, store.Calls);
     }
 
+    [Fact] // UT-SUP-032
+    public async Task ReconcileReturnsSuccessfulDetailsAndForwardsPhysicalReturn()
+    {
+        var details = new SessionSupplyDetails(new(5, new(2026, 11, 26), "18:00", "Badminton", "Court", "Open", 0, 0), [], []);
+        var store = new Store { Result = SupplyResult.Ok(details) };
+        var request = new ReturnSupplyRequest(3);
+        using var cts = new CancellationTokenSource();
+
+        var result = await Service(store).ReconcileAsync(5, 1, request, 22, cts.Token);
+
+        Assert.Same(store.Result, result);
+        Assert.True(result.Success);
+        Assert.Same(details, result.Details);
+        Assert.Equal((5, 1, 22), (store.SessionId, store.OtherId, store.ActorId));
+        Assert.Same(request, store.Input);
+        Assert.Equal(cts.Token, store.Token);
+        Assert.Equal(1, store.Calls);
+    }
+
     [Theory]
-    [InlineData("issue")]
-    [InlineData("reject")]
-    [InlineData("reconcile")]
+    [InlineData("issue")] // UT-SUP-024
+    [InlineData("reject")] // UT-SUP-026
+    [InlineData("reconcile")] // UT-SUP-025
     public async Task StaffMutationsRejectInvalidCsrfBeforeStore(string action)
     {
         var store = new Store();
@@ -149,9 +168,9 @@ public sealed class SessionSupplyWorkflowTests
     }
 
     [Theory]
-    [InlineData("issue")]
-    [InlineData("reject")]
-    [InlineData("reconcile")]
+    [InlineData("issue")] // UT-SUP-027
+    [InlineData("reject")] // UT-SUP-029
+    [InlineData("reconcile")] // UT-SUP-028
     public async Task StaffMutationsReturnStoreDetailsOnSuccess(string action)
     {
         var details = new SessionSupplyDetails(new(5, new(2026, 11, 26), "18:00", "Badminton", "Court", "Open", 0, 0), [], []);
@@ -163,10 +182,10 @@ public sealed class SessionSupplyWorkflowTests
     }
 
     [Theory]
-    [InlineData("REQUEST_NOT_FOUND", 404)]
-    [InlineData("VALIDATION_FAILED", 400)]
-    [InlineData("INSUFFICIENT_STOCK", 409)]
-    [InlineData("REQUEST_HANDLED", 409)]
+    [InlineData("REQUEST_NOT_FOUND", 404)] // UT-SUP-015
+    [InlineData("VALIDATION_FAILED", 400)] // UT-SUP-016
+    [InlineData("INSUFFICIENT_STOCK", 409)] // UT-SUP-013
+    [InlineData("REQUEST_HANDLED", 409)] // UT-SUP-014
     public async Task IssueControllerMapsStoreFailureToHttp(string code, int status)
     {
         var store = new Store { Result = SupplyResult.Fail(code, "failure") };

@@ -10,10 +10,10 @@ namespace TKSC.Api.Tests.InventoryWorkflows;
 public sealed class StockCountWorkflowTests
 {
     [Theory]
-    [InlineData(0, 1, 1)]
-    [InlineData(1, -1, 1)]
-    [InlineData(1, 100001, 1)]
-    [InlineData(1, 1, -1)]
+    [InlineData(0, 1, 1)] // UT-CNT-014
+    [InlineData(1, -1, 1)] // UT-CNT-016
+    [InlineData(1, 100001, 1)] // UT-CNT-017
+    [InlineData(1, 1, -1)] // UT-CNT-015
     public async Task InvalidCountDoesNotReachStore(long product, int quantity, long version)
     {
         var store = new Store();
@@ -23,7 +23,7 @@ public sealed class StockCountWorkflowTests
         Assert.Equal(0, store.Calls);
     }
 
-    [Fact]
+    [Fact] // UT-CNT-022
     public async Task ValidCountForwardsVersionActorAndStoreConflict()
     {
         var store = new Store { Result = StockCountResult.Fail("STOCK_CHANGED", "recount") };
@@ -37,7 +37,7 @@ public sealed class StockCountWorkflowTests
         Assert.Equal(1, store.Calls);
     }
 
-    [Fact]
+    [Fact] // UT-CNT-006
     public async Task ApprovalRequiresExpectedDifferenceBeforeStore()
     {
         var store = new Store();
@@ -46,7 +46,7 @@ public sealed class StockCountWorkflowTests
         Assert.Equal(0, store.Calls);
     }
 
-    [Fact]
+    [Fact] // UT-CNT-005
     public async Task ApprovalForwardsExpectedDifferenceAndStoreConflict()
     {
         var store = new Store { Result = StockCountResult.Fail("ADJUSTMENT_BELOW_RESERVED", "held") };
@@ -59,10 +59,29 @@ public sealed class StockCountWorkflowTests
         Assert.Equal(1, store.Calls);
     }
 
+    [Fact] // UT-CNT-023
+    public async Task ApprovalReturnsAppliedCountAndForwardsDecision()
+    {
+        var count = new StockCountView(7, 1, "SKU", "Water", 10, 9, -1, null, 9, "Applied", "missing", null, 22, "Staff", null, 33, "Manager", null, null, null, "Piece", 9, 17);
+        var store = new Store { Result = StockCountResult.Ok(count) };
+        using var cts = new CancellationTokenSource();
+
+        var result = await Service(store).ApproveAsync(7, 33, new("checked", -1), cts.Token);
+
+        Assert.Same(store.Result, result);
+        Assert.True(result.Success);
+        Assert.Same(count, result.Count);
+        Assert.Equal("Applied", result.Count!.Status);
+        Assert.Equal((7, 33, true, -1), (store.Id, store.Actor, store.Approve, store.Expected));
+        Assert.Equal("checked", store.Note);
+        Assert.Equal(cts.Token, store.Token);
+        Assert.Equal(1, store.Calls);
+    }
+
     [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    [InlineData("  ")]
+    [InlineData(null)] // UT-CNT-021
+    [InlineData("")] // UT-CNT-020
+    [InlineData("  ")] // UT-CNT-019
     public async Task RejectionRequiresReasonBeforeStore(string? note)
     {
         var store = new Store();
@@ -71,7 +90,7 @@ public sealed class StockCountWorkflowTests
         Assert.Equal(0, store.Calls);
     }
 
-    [Fact]
+    [Fact] // UT-CNT-018
     public async Task RejectionForwardsDecisionAndNoExpectedDifference()
     {
         var store = new Store();
@@ -82,7 +101,7 @@ public sealed class StockCountWorkflowTests
         Assert.Equal(1, store.Calls);
     }
 
-    [Fact]
+    [Fact] // UT-CNT-010
     public async Task CountSheetForwardsProductAndCancellation()
     {
         var store = new Store();
@@ -95,9 +114,9 @@ public sealed class StockCountWorkflowTests
     }
 
     [Theory]
-    [InlineData("create")]
-    [InlineData("approve")]
-    [InlineData("reject")]
+    [InlineData("create")] // UT-CNT-008
+    [InlineData("approve")] // UT-CNT-007
+    [InlineData("reject")] // UT-CNT-009
     public async Task CountMutationsRejectInvalidCsrfBeforeStore(string action)
     {
         var store = new Store();
@@ -106,7 +125,7 @@ public sealed class StockCountWorkflowTests
         Assert.Equal(0, store.Calls);
     }
 
-    [Fact]
+    [Fact] // UT-CNT-011
     public async Task CreateControllerReturnsCreatedCount()
     {
         var count = new StockCountView(7, 1, "SKU", "Water", 10, 9, -1, null, 9, "Pending", "missing", null, 22, "Staff", null, null, null, null, null, null, "Piece", 10, 17);
@@ -118,8 +137,8 @@ public sealed class StockCountWorkflowTests
     }
 
     [Theory]
-    [InlineData("approve")]
-    [InlineData("reject")]
+    [InlineData("approve")] // UT-CNT-012
+    [InlineData("reject")] // UT-CNT-013
     public async Task DecisionControllerReturnsStoredCountOnSuccess(string action)
     {
         var count = new StockCountView(7, 1, "SKU", "Water", 10, 9, -1, null, 9, action == "approve" ? "Applied" : "Rejected", "missing", null, 22, "Staff", null, 33, "Manager", null, null, null, "Piece", 9, 17);
@@ -131,10 +150,10 @@ public sealed class StockCountWorkflowTests
     }
 
     [Theory]
-    [InlineData("SELF_APPROVAL", 403)]
-    [InlineData("COUNT_NOT_FOUND", 404)]
-    [InlineData("COUNT_CHANGED", 409)]
-    [InlineData("ADJUSTMENT_BELOW_RESERVED", 409)]
+    [InlineData("SELF_APPROVAL", 403)] // UT-CNT-004
+    [InlineData("COUNT_NOT_FOUND", 404)] // UT-CNT-003
+    [InlineData("COUNT_CHANGED", 409)] // UT-CNT-002
+    [InlineData("ADJUSTMENT_BELOW_RESERVED", 409)] // UT-CNT-001
     public async Task ApprovalControllerMapsStoreFailure(string code, int status)
     {
         var store = new Store { Result = StockCountResult.Fail(code, "failure") };

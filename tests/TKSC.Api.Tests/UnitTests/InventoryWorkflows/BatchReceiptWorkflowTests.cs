@@ -10,10 +10,10 @@ namespace TKSC.Api.Tests.InventoryWorkflows;
 public sealed class BatchReceiptWorkflowTests
 {
     [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    [InlineData("A")]
-    [InlineData("REF WITH SPACE")]
+    [InlineData(null)] // UT-REC-005
+    [InlineData("")] // UT-REC-002
+    [InlineData("A")] // UT-REC-003
+    [InlineData("REF WITH SPACE")] // UT-REC-004
     public async Task InvalidReferenceIsRejectedBeforeStore(string? sourceRef)
     {
         var store = new Store();
@@ -23,7 +23,7 @@ public sealed class BatchReceiptWorkflowTests
         Assert.Equal(0, store.Calls);
     }
 
-    [Fact]
+    [Fact] // UT-REC-001
     public async Task EmptyAndTooManyLinesAreRejectedBeforeStore()
     {
         var store = new Store();
@@ -33,7 +33,7 @@ public sealed class BatchReceiptWorkflowTests
         Assert.Equal(0, store.Calls);
     }
 
-    [Fact]
+    [Fact] // UT-REC-014
     public async Task ValidBatchForwardsAllLinesActorTokenAndStoreResult()
     {
         var store = new Store();
@@ -47,7 +47,27 @@ public sealed class BatchReceiptWorkflowTests
         Assert.Equal(1, store.Calls);
     }
 
-    [Fact]
+    [Fact] // UT-REC-015
+    public async Task NewBatchReceiptReturnsPostedLineAndForwardsRequest()
+    {
+        var line = new MergedReceiptLine(1, "Water", 12, "Pack", 2);
+        var store = new Store { Result = BatchReceiptResult.Ok([line], alreadyPosted: false) };
+        var request = new BatchReceiptRequest("REF-2", [new("WATER", "Pack", 2)]);
+        using var cts = new CancellationTokenSource();
+
+        var result = await Service(store).PostBatchReceiptAsync(request, 22, cts.Token);
+
+        Assert.Same(store.Result, result);
+        Assert.True(result.Success);
+        Assert.False(result.AlreadyPosted);
+        Assert.Same(line, Assert.Single(result.Posted));
+        Assert.Same(request, store.Request);
+        Assert.Equal(22, store.Actor);
+        Assert.Equal(cts.Token, store.Token);
+        Assert.Equal(1, store.Calls);
+    }
+
+    [Fact] // UT-REC-013
     public async Task StoreLineErrorsArePreservedWithoutClaimingSqlWasRun()
     {
         var error = new BatchLineError(2, "Unknown product");
@@ -58,7 +78,7 @@ public sealed class BatchReceiptWorkflowTests
         Assert.Equal(1, store.Calls);
     }
 
-    [Fact]
+    [Fact] // UT-REC-009
     public async Task ReceiptControllerRejectsInvalidCsrfBeforeStore()
     {
         var store = new Store();
@@ -67,7 +87,7 @@ public sealed class BatchReceiptWorkflowTests
         Assert.Equal(0, store.Calls);
     }
 
-    [Fact]
+    [Fact] // UT-REC-010
     public async Task ReceiptControllerRequiresNumericActorBeforeStore()
     {
         var store = new Store();
@@ -77,9 +97,9 @@ public sealed class BatchReceiptWorkflowTests
     }
 
     [Theory]
-    [InlineData("INVALID_LINES", 400)]
-    [InlineData("QUANTITY_TOO_LARGE", 400)]
-    [InlineData("SOURCE_REF_USED", 409)]
+    [InlineData("INVALID_LINES", 400)] // UT-REC-006
+    [InlineData("QUANTITY_TOO_LARGE", 400)] // UT-REC-007
+    [InlineData("SOURCE_REF_USED", 409)] // UT-REC-008
     public async Task ReceiptControllerMapsStoreFailure(string code, int status)
     {
         var store = new Store { Result = BatchReceiptResult.Fail(code, "failure") };
@@ -90,8 +110,8 @@ public sealed class BatchReceiptWorkflowTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [InlineData(false)] // UT-REC-011
+    [InlineData(true)] // UT-REC-012
     public async Task ReceiptControllerReturnsSuccessIncludingAlreadyPosted(bool alreadyPosted)
     {
         var store = new Store { Result = BatchReceiptResult.Ok([new(1, "Water", 12, "Pack", 2)], alreadyPosted) };
