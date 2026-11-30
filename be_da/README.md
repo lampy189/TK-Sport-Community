@@ -1,5 +1,18 @@
 # TKSC backend — Google sign-in
 
+## Local development configuration
+
+Configure PayOS, email, Google OAuth, Firebase and Zalo through .NET user secrets,
+environment variables or ignored local configuration files. The settings examples
+document the available keys. Keep the Firebase credentials file in a private local path.
+
+Restore the team database on local SQL Server and set `ConnectionStrings:Sep490`
+to the restored database. For an existing TKSC database, apply upgrades
+`021-zalo-session-booking.sql` and `023-product-images.sql` if those tables are missing.
+Run `dotnet run --project be_da --launch-profile https` from the repository root.
+The frontend runs at `http://localhost:5173` and Google sign-in uses
+`https://localhost:7207/signin-google` as its callback.
+
 Implementation on branch `NhatLT`, based on the existing `main` backend `be_da` (.NET 8).
 Open `be_da.slnx` with a recent Visual Studio / .NET 10 SDK, or open/build `be_da.csproj` with the .NET 8 SDK.
 The frontend and the old local four-project scaffold are not changed by this implementation.
@@ -25,7 +38,7 @@ The frontend and the old local four-project scaffold are not changed by this imp
 | Infrastructure/ExternalServices | payOS, OpenAI, SMTP and local avatar storage |
 | Program.cs, Composition.cs | Application startup and dependency injection |
 
-These are folders within the **same `be_da.csproj`**, targeting .NET 8. The existing EF Core and ADO.NET paths are retained; startup does not apply migrations. `Program.cs` and all appsettings files now live at the project root. Local/development configuration is still ignored by Git and excluded from publishing. See [the refactor report](../docs/architecture-refactor.md) for the file map, checks and EF commands.
+These are folders within the **same `be_da.csproj`**, targeting .NET 8. The existing EF Core and ADO.NET paths are retained; startup does not apply migrations. `Program.cs` and appsettings files live at the project root. Local and Development configuration are ignored by Git and excluded from publishing. See [the refactor report](../docs/architecture-refactor.md) for the file map, checks and EF commands.
 
 ## Database
 

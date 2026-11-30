@@ -12,6 +12,7 @@
     <Content Remove="**/obj/**;**/bin/**" />
     <Content Update="appsettings*.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Update="appsettings.Local.json;appsettings.Development.json" CopyToPublishDirectory="Never" />
+    <Content Update="firebase-admin.Development.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
     <None Remove="**/obj/**;**/bin/**" />
   </ItemGroup>
 
@@ -34,6 +35,7 @@
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
     <PackageReference Include="payOS" Version="2.1.0" />
+    <PackageReference Include="QRCoder" Version="1.6.0" />
     <PackageReference Include="Swashbuckle.AspNetCore" Version="6.6.2" />
   </ItemGroup>
 
