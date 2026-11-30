@@ -415,6 +415,8 @@ public class PaymentServiceTests
             new AssignedSessionSummary(1, "Cầu lông", "Sân 1", "TK Sport", SessionDate, new TimeOnly(18, 0), new TimeOnly(20, 0), "Open", "B1", 8, 0, Assigned, "ready", "Buổi đang mở, có thể điểm danh người chơi.")
         ]);
         public Task<IReadOnlyList<CheckInRosterEntry>?> GetSessionRosterAsync(long sessionId, long actorId) => Task.FromResult<IReadOnlyList<CheckInRosterEntry>?>(sessionId == 1 ? [] : null);
+        public Task SendCheckInReminderAsync(long sessionId, long ticketId, long refereeId, TimeProvider clock, CancellationToken ct) => throw new NotSupportedException();
+        public Task QueueUpcomingSessionRemindersAsync(TimeProvider clock, CancellationToken ct) => throw new NotSupportedException();
         public Task<CheckInContext?> GetCheckInContextAsync(string code, long actorId) => Task.FromResult<CheckInContext?>(
             new CheckInContext(1, Order.Id, SessionDate, new TimeOnly(20, 0), "Open", Assigned, "Người chơi", "Cầu lông", "Sân 1", new TimeOnly(18, 0), 1));
         public Task<bool> HasPendingChangeAsync(long ticketId) => Task.FromResult(false);

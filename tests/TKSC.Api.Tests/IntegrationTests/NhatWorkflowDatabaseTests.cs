@@ -112,6 +112,85 @@ public sealed class NhatWorkflowDatabaseTests
     }
 
     private static long Id(OperationResult result)=>JsonSerializer.SerializeToElement(result.Value).GetProperty("id").GetInt64();
+
+    [WorkflowDatabaseFact]
+    public async Task TicketRemindersReachOnlyTheHolderAndAreQueuedOnce()
+    {
+        var f = new Fixture();
+        await f.Init();
+        var sessionId = await f.Session();
+        var refereeId = await f.Sql("""
+            UPDATE dbo.sessions SET session_date='2098-10-11' WHERE id=@session;
+            INSERT dbo.users(role_id,email,full_name,status,venue_id)
+            SELECT id,@email,'Check-in reminder referee','Active',@venue FROM dbo.roles WHERE code='Referee';
+            DECLARE @referee bigint=SCOPE_IDENTITY();
+            INSERT dbo.session_referees(session_id,referee_id,assigned_by) VALUES(@session,@referee,@manager);
+            SELECT @referee;
+            """, ("@session", sessionId), ("@email", $"reminder-{Guid.NewGuid():N}@example.invalid"),
+            ("@venue", f.Venue), ("@manager", f.Manager));
+        async Task<long> Ticket(long playerId, string ticketStatus, string orderStatus) => await f.Sql("""
+            INSERT dbo.social_booking_orders(order_code,payer_id,total_amount,status) VALUES(@code,@payer,100000,@orderStatus);
+            INSERT dbo.tickets(order_id,session_id,player_id,ticket_code,status,amount_vnd)
+            VALUES(SCOPE_IDENTITY(),@session,@player,@code,@ticketStatus,100000);
+            SELECT CONVERT(bigint,SCOPE_IDENTITY());
+            """, ("@code", $"REM-{Guid.NewGuid():N}"), ("@payer", f.Inviter), ("@session", sessionId),
+            ("@player", playerId), ("@orderStatus", orderStatus), ("@ticketStatus", ticketStatus));
+        var confirmedId = await Ticket(f.PlayerA, "confirmed", "paid");
+        var pendingId = await Ticket(f.PlayerB, "reserved", "pending");
+        var checkedInId = await Ticket(f.InviterPlayer, "checkedin", "paid");
+        async Task<long> Count(long ticketId, string kind, long? recipient = null) => await f.Sql("""
+            SELECT COUNT(*) FROM dbo.notifications WHERE reference_id=@id AND reference_type=@kind
+                AND (@recipient=0 OR user_id=@recipient);
+            """, ("@id", ticketId), ("@kind", kind), ("@recipient", recipient ?? 0));
+
+        var options = new DbContextOptionsBuilder<TKSC.Infrastructure.Persistence.Contexts.Sep490Context>()
+            .UseSqlServer(f.Connection).Options;
+        await using var firstDb = new TKSC.Infrastructure.Persistence.Contexts.Sep490Context(options);
+        await using var secondDb = new TKSC.Infrastructure.Persistence.Contexts.Sep490Context(options);
+        var first = new TKSC.Infrastructure.Persistence.Repositories.PaymentRepository(firstDb);
+        var second = new TKSC.Infrastructure.Persistence.Repositories.PaymentRepository(secondDb);
+        var upcoming = TKSC.Application.Services.Notifications.TicketNotifications.UpcomingSessionReminder;
+        var remindCheckIn = TKSC.Application.Services.Notifications.TicketNotifications.CheckInReminder;
+
+        var clock = new ReminderClock();
+        clock.Now = new DateTimeOffset(2098, 10, 11, 14, 59, 0, TimeSpan.FromHours(7));
+        await first.QueueUpcomingSessionRemindersAsync(clock, default);
+        Assert.Equal(0, await Count(confirmedId, upcoming));
+
+        clock.Now = clock.Now.AddMinutes(1);
+        await Task.WhenAll(first.QueueUpcomingSessionRemindersAsync(clock, default), second.QueueUpcomingSessionRemindersAsync(clock, default));
+        Assert.Equal(2, await Count(confirmedId, upcoming));
+        Assert.Equal(2, await Count(confirmedId, upcoming, f.A));
+        Assert.Equal(0, await Count(pendingId, upcoming));
+        Assert.Equal(0, await Count(checkedInId, upcoming));
+        Assert.Equal(1, await f.Sql("""
+            SELECT COUNT(*) FROM dbo.notifications WHERE reference_id=@id AND reference_type=@kind
+                AND channel='web' AND status='unread' AND title LIKE '%16:00%11/10/2098%';
+            """, ("@id", confirmedId), ("@kind", upcoming)));
+
+        clock.Now = clock.Now.AddHours(1);
+        Assert.Equal(404, (await Assert.ThrowsAsync<PaymentException>(
+            () => first.SendCheckInReminderAsync(sessionId, confirmedId, f.Manager, clock, default))).StatusCode);
+        Assert.Equal(409, (await Assert.ThrowsAsync<PaymentException>(
+            () => first.SendCheckInReminderAsync(sessionId, checkedInId, refereeId, clock, default))).StatusCode);
+        Assert.Equal(409, (await Assert.ThrowsAsync<PaymentException>(
+            () => first.SendCheckInReminderAsync(sessionId, pendingId, refereeId, clock, default))).StatusCode);
+        await Task.WhenAll(first.SendCheckInReminderAsync(sessionId, confirmedId, refereeId, clock, default),
+            second.SendCheckInReminderAsync(sessionId, confirmedId, refereeId, clock, default));
+        Assert.Equal(2, await Count(confirmedId, remindCheckIn));
+        Assert.Equal(2, await Count(confirmedId, remindCheckIn, f.A));
+        var roster = await first.GetSessionRosterAsync(sessionId, refereeId);
+        var attendee = Assert.Single(roster!, r => r.TicketId == confirmedId);
+        Assert.True(attendee.ReminderSent);
+        Assert.False(attendee.CheckedIn);
+    }
+
+    private sealed class ReminderClock : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; }
+        public override DateTimeOffset GetUtcNow() => Now.ToUniversalTime();
+    }
+
     [WorkflowDatabaseFact]
     public async Task InvitationDoesNotHoldUntilConsentAndUsesTheInviteeAsPayerIdempotently()
     {

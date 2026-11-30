@@ -2,7 +2,7 @@ import PaginatedList from '../../components/ui/PaginatedList';
 import TicketSupport from './TicketSupport';
 import TicketIssueActions from "./TicketIssueActions";
 import { ticketState as state, sessionTime as start, ticketCancellation } from './ticketState';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import StatePanel from '../../components/ui/StatePanel';
 const money = n => new Intl.NumberFormat('vi-VN',{style:'currency',currency:'VND'}).format(n);
@@ -11,16 +11,19 @@ export default function TicketList({tickets,now,busy,onRefresh,onPay,onCancel,on
   const [filter,setFilter]=useState(initialFilter);
   const [query,setQuery]=useState('');
   const [kind,setKind]=useState('all');
-  const [detail,setDetail]=useState(() => Number(new URLSearchParams(window.location.search).get('ticketId')) || null);
+  const linkedTicketId = checkoutOnly ? null : Number(new URLSearchParams(window.location.search).get('ticketId')) || null;
+  const [detail,setDetail]=useState(linkedTicketId);
+  const scrollToLinkedTicket = useCallback(node => node?.scrollIntoView({ block: 'center' }), []);
   const [cancelId,setCancelId]=useState(null);
-  const visible=tickets.filter(t=>(kind==='all'||(kind==='refund'?!!t.refundStatus:(t.ticketKind||'social')===kind))&&((checkoutOnly ? state(t,now)==='pending' : filter==='all')||(filter==='history'?['cancelled','expired','completed','invalidated','checkedin','exchanged'].includes(state(t,now)):state(t,now)===filter))&&[t.ticketCode,t.sportName,t.courtName,t.venueName,t.holderName,t.payerName,t.orderCode].join(' ').toLocaleLowerCase('vi').includes(query.toLocaleLowerCase('vi'))).sort((a,b)=>(start(b)||0)-(start(a)||0));
+  const visible=tickets.filter(t=>(kind==='all'||(kind==='refund'?!!t.refundStatus:(t.ticketKind||'social')===kind))&&((checkoutOnly ? state(t,now)==='pending' : filter==='all')||(filter==='history'?['cancelled','expired','completed','invalidated','checkedin','exchanged'].includes(state(t,now)):state(t,now)===filter))&&[t.ticketCode,t.sportName,t.courtName,t.venueName,t.holderName,t.payerName,t.orderCode].join(' ').toLocaleLowerCase('vi').includes(query.toLocaleLowerCase('vi')))
+    .sort((a,b) => Number(b.id === linkedTicketId) - Number(a.id === linkedTicketId) || (start(b) || 0) - (start(a) || 0));
   return <>
     <div className="ticket-toolbar"><input aria-label="Tìm vé" placeholder="Tìm sân, người chơi, mã vé…" value={query} onChange={e=>setQuery(e.target.value)}/><button className="button button-secondary" disabled={busy} onClick={onRefresh}>Cập nhật</button>{onBrowse&&<button className="button button-primary" onClick={onBrowse}>Đặt buổi chơi</button>}</div>
     {!checkoutOnly && <div className="ticket-filters" aria-label="Lọc vé">{[['all','Tất cả'],['confirmed','Sắp diễn ra'],['pending','Chờ thanh toán'],['venue_issue','Sự cố sân'],['history','Lịch sử']].map(([key,label])=><button key={key} className="button" aria-pressed={filter===key} onClick={()=>setFilter(key)}>{label}</button>)}</div>}
     {!checkoutOnly && <label>Loại vé <select aria-label="Loại vé" value={kind} onChange={e=>setKind(e.target.value)}>{[['all','Tất cả'],['social','Vé thường'],['remaining','Vé giờ lẻ'],['refund','Có khoản hoàn']].map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>}
     <div className="ticket-list">{!visible.length&&<StatePanel title={checkoutOnly ? (query ? 'Không tìm thấy vé chờ thanh toán' : 'Bạn không có vé chờ thanh toán') : tickets.length?'Không có vé phù hợp':'Bạn chưa có vé nào'} description={checkoutOnly ? (query ? 'Thử tìm bằng tên sân hoặc mã vé khác.' : 'Vé cần thanh toán sẽ xuất hiện tại đây sau khi bạn đăng ký buổi chơi.') : 'Chọn buổi chơi mới hoặc thay đổi bộ lọc để tìm vé.'}/>}
     {<PaginatedList items={visible}>{t=>{const status=state(t,now); const open=detail===t.id; const cancellation=ticketCancellation(t,now);
-      return <article className="ticket-stub" key={t.id} ref={node => { if (node && String(t.id) === new URLSearchParams(window.location.search).get('ticketId')) node.scrollIntoView({ block: 'center' }); }}><div className="ticket-main">
+      return <article className="ticket-stub" key={t.id} ref={t.id === linkedTicketId ? scrollToLinkedTicket : undefined}><div className="ticket-main">
         <div className="ticket-top"><h4>{t.sportName||'Buổi chơi'} · {t.courtName||'Thông tin sân đang cập nhật'}</h4><span className={`payment-badge ${status}`}>{labels[status]}</span></div>
         <div className="ticket-meta">{t.venueName&&<span>{t.venueName}</span>}{t.sessionDate&&<span>{new Date(t.sessionDate+'T00:00:00+07:00').toLocaleDateString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})}</span>}{t.startTime&&<span>{t.startTime.slice(0,5)} – {t.endTime?.slice(0,5)}</span>}{t.holderName&&<span>Người giữ vé: {t.holderName}</span>}{t.payerName&&<span>Người trả: {t.payerName}</span>}</div>
         {t.ticketKind==='remaining'&&<p className="ticket-refund"><strong>Vé giờ lẻ</strong> · Hết hiệu lực {t.validUntil ? new Date(t.validUntil).toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Ho_Chi_Minh'}) : t.endTime?.slice(0,5)}. Check-in muộn không kéo dài giờ chơi.</p>}

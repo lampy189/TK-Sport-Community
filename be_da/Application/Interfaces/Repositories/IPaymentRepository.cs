@@ -20,6 +20,8 @@ public interface IPaymentRepository
     Task<long?> FindOrderForTicketCodeAsync(string code);
     Task<IReadOnlyList<AssignedSessionSummary>> GetAssignedSessionsAsync(long actorId);
     Task<IReadOnlyList<CheckInRosterEntry>?> GetSessionRosterAsync(long sessionId, long actorId);
+    Task SendCheckInReminderAsync(long sessionId, long ticketId, long refereeId, TimeProvider clock, CancellationToken ct);
+    Task QueueUpcomingSessionRemindersAsync(TimeProvider clock, CancellationToken ct);
     Task<CheckInContext?> GetCheckInContextAsync(string code, long actorId);
     Task<bool> HasPendingChangeAsync(long ticketId);
     Task<IReadOnlyList<TicketFundingSummary>> GetFundingAsync(long ticketId);

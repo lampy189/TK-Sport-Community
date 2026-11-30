@@ -62,6 +62,8 @@ export default function MessagesPage({ preview = false, embedded = false, onOpen
           {item.referenceType === 'session_invitation' && <button onClick={() => onOpen?.('Lời mời buổi chơi')}>Mở lời mời buổi chơi</button>}
           {item.referenceType === 'access_request' && <button onClick={() => onOpen?.(role === 'owner' ? 'Bổ nhiệm quản lý' : role === 'manager' ? 'Phê duyệt nhân sự' : 'Tài khoản & truy cập')}>Mở yêu cầu quyền tài khoản</button>}
           {['friend_request', 'friend_accepted', 'chat_message'].includes(item.referenceType) && role === 'player' && <button onClick={() => onOpen?.('Cộng đồng')}>Mở cộng đồng và tin nhắn</button>}
+          {role === 'player' && item.referenceId > 0 && ['ticket_check_in_reminder', 'ticket_upcoming_session'].includes(item.referenceType) &&
+            <button onClick={() => window.location.assign(`/player/home?view=tickets&ticketId=${item.referenceId}`)}>Mở vé</button>}
           {isConversation(item) && <TicketSupport key={item.referenceId} ticketId={item.referenceId} staff={item.referenceType === 'ticket_player_message'} initialOpen />}
 
       </div>}

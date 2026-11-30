@@ -8,6 +8,11 @@ import "../styles/sessions.css";
 import { api } from "../api";
 import { LateEntryPurchase } from '../pages/late-entry/LateEntrySales';
 import { ExceptionRequest } from "../pages/skill/SkillReviews";
+
+function needsInitialSurvey(reason) {
+  return reason === "chưa làm survey" || reason === "chưa có hồ sơ môn này";
+}
+
 function parseTimeToMinutes(rawTime) {
   if (!rawTime) return null;
   const clean = String(rawTime).trim().slice(0, 5);
@@ -60,7 +65,7 @@ export function SessionDetailView({
   onBack,
   onOpenLogin,
   onPayment,
-  onOpenSkills,
+  onOpenInitialSurvey,
   onOpenCommunity
 }) {
   const [details, setDetails] = useState(null);
@@ -131,7 +136,7 @@ export function SessionDetailView({
       if (err.code === "SKILL_INELIGIBLE") {
         setRegistrationFeedback({
           type: "SKILL_INELIGIBLE",
-          reason: err.reason,
+          reason: err.reason ?? details.summary.ineligibilityReason,
           message: err.message
         });
       } else if (err.code === "SESSION_FULL") {
@@ -232,6 +237,9 @@ export function SessionDetailView({
   const isSessionLocked = isFull || isPastStart;
   const durationMins = getDurationMinutes(summary);
   const isEligible = summary.isEligibleSuggestion;
+  const sportName = summary.sportName === "Badminton" ? "Cầu lông" : "Pickleball";
+  const surveyRequired = needsInitialSurvey(registrationFeedback?.reason);
+  const openInitialSurvey = () => onOpenInitialSurvey(summary.sportId);
   return <div className="session-detail">
       <button className="text-button detail-back" onClick={onBack}>
         <ArrowLeft size={16} /> Quay lại khám phá lịch sân
@@ -263,7 +271,7 @@ export function SessionDetailView({
                   <Sparkles size={17} /> Bạn phù hợp với buổi chơi này
                 </> : isEligible === false ? <>
                   Chưa phù hợp trình độ:{" "}
-                  {summary.ineligibilityReason === "chưa làm survey" || summary.ineligibilityReason === "chưa có hồ sơ môn này" ? "Chưa hoàn tất khảo sát trình độ môn này" : summary.ineligibilityReason === "lệch band kỹ năng" ? `Chưa khớp yêu cầu Band ${summary.band} (Có thể xin ngoại lệ trình độ)` : summary.ineligibilityReason || "Lệch band kỹ năng"}
+                  {needsInitialSurvey(summary.ineligibilityReason) ? "Chưa hoàn tất khảo sát trình độ môn này" : summary.ineligibilityReason === "lệch band kỹ năng" ? `Chưa khớp yêu cầu Band ${summary.band} (Có thể xin ngoại lệ trình độ)` : summary.ineligibilityReason || "Lệch band kỹ năng"}
                 </> : <>
                   <ShieldCheck size={17} /> Đăng nhập để xem đối chiếu trình độ
                 </>}
@@ -358,8 +366,8 @@ export function SessionDetailView({
               Tiếp tục thanh toán qua payOS
             </button>}
           <ExceptionRequest key={sessionId} sessionId={sessionId} user={user} onLogin={onOpenLogin} onUpdated={() => loadSessionDetails(true)} canRequest={!isSessionLocked && Boolean(summary.band) && (user ? isEligible === false && summary.ineligibilityReason === "lệch band kỹ năng" : true)} defaultOpen={registrationFeedback?.type === "SKILL_INELIGIBLE" && registrationFeedback?.reason === "lệch band kỹ năng"} />
-          {!isSessionLocked && Boolean(summary.band) && isEligible === false && (summary.ineligibilityReason === "chưa làm survey" || summary.ineligibilityReason === "chưa có hồ sơ môn này") && !registrationFeedback && onOpenSkills && <button type="button" className="button button-secondary booking-action" onClick={onOpenSkills}>
-                Mở hồ sơ kỹ năng &amp; làm khảo sát
+          {!isSessionLocked && Boolean(summary.band) && isEligible === false && needsInitialSurvey(summary.ineligibilityReason) && !registrationFeedback && onOpenInitialSurvey && <button type="button" className="button button-secondary booking-action" onClick={openInitialSurvey}>
+                Đến khảo sát ban đầu
               </button>}
           {!isSessionLocked && Boolean(summary.band) && isEligible === false && summary.ineligibilityReason === "lệch band kỹ năng" && <p className="booking-footnote">
                 Ngoại lệ chỉ áp dụng cho buổi chơi được duyệt.
@@ -373,12 +381,12 @@ export function SessionDetailView({
                   </button>
                 </div>}
               {registrationFeedback.type === "SKILL_INELIGIBLE" && <div className="feedback-box feedback-error">
-                  <h3>Chưa đủ điều kiện trình độ</h3>
+                  <h3>{surveyRequired ? "Bạn chưa có hồ sơ môn này" : "Chưa đủ điều kiện trình độ"}</h3>
                   <p>
-                    {registrationFeedback.reason === "chưa làm survey" ? "Bạn chưa làm bài khảo sát trình độ cho môn thể thao này. Vui lòng làm khảo sát trước khi đăng ký." : registrationFeedback.reason === "chưa có hồ sơ môn này" ? `Bạn chưa có hồ sơ trình độ cho môn ${summary.sportName === "Badminton" ? "Cầu lông" : "Pickleball"}.` : registrationFeedback.reason === "lệch band kỹ năng" ? `Trình độ hiện tại của bạn chưa khớp với yêu cầu Band ${summary.band} của buổi chơi.` : registrationFeedback.message}
+                    {surveyRequired ? `Hãy hoàn thành khảo sát ban đầu môn ${sportName} để đăng ký buổi chơi.` : registrationFeedback.reason === "lệch band kỹ năng" ? `Trình độ hiện tại của bạn chưa khớp với yêu cầu Band ${summary.band} của buổi chơi.` : registrationFeedback.message}
                   </p>
-                  {onOpenSkills && (registrationFeedback.reason === "chưa làm survey" || registrationFeedback.reason === "chưa có hồ sơ môn này") && <button type="button" className="button button-primary booking-action" onClick={onOpenSkills}>
-                        Mở hồ sơ kỹ năng &amp; làm khảo sát
+                  {onOpenInitialSurvey && surveyRequired && <button type="button" className="button button-primary booking-action" onClick={openInitialSurvey}>
+                        Đến khảo sát ban đầu
                       </button>}
                   {registrationFeedback.reason === "lệch band kỹ năng" && <p style={{
               marginTop: "6px"

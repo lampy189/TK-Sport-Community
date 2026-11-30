@@ -37,6 +37,7 @@ export default function HomeWorkspace({
   onPayment,
   onLogin,
   initialSport = "ALL",
+  initialSurveySportId,
   onBrowseSport,
   assessmentDirty,
 }) {
@@ -104,13 +105,14 @@ export default function HomeWorkspace({
     if (active === "Chi tiết buổi chơi")
       return (
         <SessionDetailView
+          key={sessionId}
           sessionId={sessionId}
           user={user}
           onBack={() => onOpen("Lịch social")}
           onPayment={onPayment}
           onOpenLogin={onLogin}
-          onOpenSkills={() =>
-            role === "guest" ? onLogin?.() : onOpen("Hồ sơ kỹ năng")
+          onOpenInitialSurvey={(sportId) =>
+            role === "guest" ? onLogin?.() : onOpen("Hồ sơ kỹ năng", sportId)
           }
           onOpenCommunity={() =>
             role === "guest" ? onLogin?.() : onOpen("Cộng đồng")
@@ -130,6 +132,8 @@ export default function HomeWorkspace({
     if (role === "player" && active === "Hồ sơ kỹ năng")
       return (
         <SkillProfileView
+          key={initialSurveySportId ?? "overview"}
+          initialSurveySportId={initialSurveySportId}
           user={user}
           onBrowseSport={(sport) => {
             if (onBrowseSport) onBrowseSport(sport);

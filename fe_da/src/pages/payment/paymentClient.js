@@ -60,6 +60,13 @@ export const paymentClient = {
     }
     return response.json();
   },
+  sendCheckInReminder: async (sessionId, ticketId) => {
+    const response = await authenticatedRequest(`/api/v1/referee/sessions/${sessionId}/attendees/${ticketId}/reminder`, { method: 'POST' });
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({}));
+      throw new Error(data.message || 'Chưa thể gửi nhắc điểm danh. Vui lòng thử lại.');
+    }
+  },
   inspectTicket: (code, sessionId) => request('check-in/inspect', { ticketCode: code, sessionId }),
   checkIn: (code, sessionId) => request('check-in/confirm', { ticketCode: code, sessionId }),
   cancel: async (id) => {

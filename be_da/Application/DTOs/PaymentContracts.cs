@@ -33,6 +33,6 @@ public record GatewayStatus(long OrderCode, long AmountPaid, string Status, stri
 public record VerifiedBankEvent(long OrderCode, long Amount, string Reference, string LinkId, string Currency, bool Success, string RawPayload);
 public record CheckInContext(long TicketId, long OrderId, DateOnly SessionDate, TimeOnly EndTime, string SessionStatus, bool Assigned, string HolderName, string SportName, string CourtName, TimeOnly StartTime, long SessionId = 0);
 public record CheckInResult(long TicketId, string TicketCode, string HolderName, string SportName, string CourtName, DateOnly SessionDate, TimeOnly StartTime, TimeOnly EndTime, bool CheckedIn, long? CheckedInBy, long SessionId = 0);
-public record CheckInRosterEntry(long TicketId, long PlayerId, string FullName, string? CurrentBand, bool IsProvisional, bool CheckedIn);
+public record CheckInRosterEntry(long TicketId, long PlayerId, string FullName, string? CurrentBand, bool IsProvisional, bool CheckedIn, bool ReminderSent = false);
 public record TicketFundingSummary(long PaymentId, int AmountVnd);
 public record AssignedSessionSummary(long SessionId, string SportName, string CourtName, string VenueName, DateOnly SessionDate, TimeOnly StartTime, TimeOnly EndTime, string SessionStatus, string? Band, short Capacity, short OccupiedPlaces, bool Assigned, string ConditionCode, string ConditionMessage);

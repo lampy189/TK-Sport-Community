@@ -9,36 +9,6 @@
   margin-top: 12px;
 }
 
-.assessment-criteria .sp-level-option {
-  position: relative;
-  align-content: start;
-  font-weight: 400;
-}
-
-.assessment-criteria .sp-level-option input[type="radio"] {
-  display: block;
-  width: 18px;
-  height: 18px;
-  margin: 0 0 4px;
-  padding: 0;
-  accent-color: #28764f;
-}
-
-.assessment-criteria .sp-level-option:has(input:disabled) {
-  opacity: 0.6;
-  background: #f1f3f2;
-}
-
-.assessment-criteria .sp-level-option:focus-within {
-  outline: 3px solid #28764f;
-  outline-offset: 3px;
-}
-
-.assessment-criteria:disabled .sp-level-option,
-.assessment-criteria .sp-level-option:has(input:disabled) {
-  cursor: default;
-}
-
 .assessment-criteria textarea {
   box-sizing: border-box;
   width: 100%;
@@ -311,31 +281,14 @@
   font-size: 20px;
 }
 
-.assessment-workspace .sp-question-head p,
-.assessment-workspace .sp-level-tag,
-.assessment-workspace .sp-level-desc {
+.assessment-workspace .sp-question-head p {
   font-size: 16px;
   line-height: 1.5;
 }
 
 .assessment-workspace .sp-q-index,
-.assessment-workspace .sp-q-score-pill span,
-.assessment-workspace .sp-level-pts {
+.assessment-workspace .sp-q-score-pill span {
   font-size: 14px;
-}
-
-.assessment-workspace .sp-level-options {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.assessment-workspace .sp-level-option {
-  padding: 10px 12px;
-  gap: 5px;
-}
-
-.assessment-workspace .sp-level-top {
-  flex-wrap: wrap;
 }
 
 .assessment-workspace .assessment-summary p + p,
@@ -497,7 +450,8 @@
 
 .assessment-slider-unit {
   display: block;
-  font-size: 0.78rem;
+  font-size: 0.8rem;
+  line-height: 1.45;
   color: #5b6e62;
   margin-top: 2px;
 }
@@ -603,17 +557,7 @@
   line-height: 1.45;
 }
 
-.assessment-level-presets-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-  margin-bottom: 8px;
-  font-size: 0.88rem;
-  font-weight: 700;
-  color: #3b5244;
-}
+.assessment-clear-score { justify-self: start; }
 
 .assessment-notes-grid {
   margin-top: 14px;
@@ -630,12 +574,6 @@
 
 .assessment-notes-grid .assessment-evidence {
   margin-top: 0;
-}
-
-@media (max-width: 1150px) {
-  .assessment-workspace .sp-level-options {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 
 @media (max-width: 760px) {
@@ -665,17 +603,13 @@
   .assessment-criteria .sp-question-head {
     flex-wrap: wrap;
   }
-  .assessment-workspace .sp-level-options,
-  .assessment-criteria .sp-level-options {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
 /* UI-01: large controls preserve native keyboard/range behavior. */
 .assessment-slider-item { min-width: 0; }
 .assessment-slider-top { flex-wrap: wrap; }
 .assessment-slider-title { font-size: 1.125rem; overflow-wrap: anywhere; }
-.assessment-slider-unit, .assessment-slider-desc, .assessment-tick-btn { font-size: 1rem; }
+.assessment-slider-desc, .assessment-tick-btn { font-size: 1rem; }
 .assessment-slider-score { font-size: 1.25rem; }
 .assessment-tick-btn:focus-visible, .assessment-range-input:focus-visible { outline: 3px solid #1b6f50; outline-offset: 2px; }
 .assessment-workspace .button { min-height: 44px; white-space: normal; }
@@ -733,10 +667,41 @@
 }
 .assessment-roster-list > li + li { border-top: 1px solid var(--color-border); }
 .assessment-roster-list > li.is-selected { background: #f1f7f0; }
-.assessment-roster-player { min-width: 0; overflow-wrap: anywhere; }
-.assessment-roster-player strong,
+.assessment-roster-player { position: relative; min-width: 0; padding-inline-start: 13px; overflow-wrap: anywhere; }
+.assessment-wristband {
+  position: absolute;
+  inset-block: 1px;
+  inset-inline-start: 0;
+  width: 6px;
+  border-radius: 4px;
+}
 .assessment-roster-player small { display: block; }
 .assessment-roster-player small { color: var(--color-muted); margin-top: 3px; }
+.assessment-roster-name { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.assessment-new-player {
+  display: inline-grid;
+  place-items: center;
+  width: 23px;
+  height: 23px;
+  position: relative;
+  border-radius: 50%;
+  background: #e4f2e7;
+  color: #246345;
+}
+.assessment-new-player-tooltip {
+  visibility: hidden;
+  position: absolute;
+  inset-inline-start: calc(100% + 5px);
+  z-index: 1;
+  border-radius: 5px;
+  padding: 4px 7px;
+  background: #183c2d;
+  color: #fff;
+  font-size: .75rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.assessment-new-player:is(:hover, :focus-visible) .assessment-new-player-tooltip { visibility: visible; }
 .assessment-roster-status {
   justify-self: start;
   border-radius: 6px;

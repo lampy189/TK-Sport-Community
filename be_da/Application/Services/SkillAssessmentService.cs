@@ -5,6 +5,7 @@ using TKSC.Application.Interfaces.Repositories;
 using TKSC.Application.DTOs.Persistence;
 using System.Data;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using TKSC.Domain.Assessments;
 using TKSC.Domain.Entities;
 
@@ -234,7 +235,44 @@ public sealed class SkillAssessmentService(ISkillAssessmentRepository repository
         return a.AssessmentScores.OrderBy(s => s.DimensionId).Select(s => new MarkInput(s.DimensionId, s.Score, evidence.FirstOrDefault(m => m.DimensionId == s.DimensionId)?.Evidence, evidence.FirstOrDefault(m => m.DimensionId == s.DimensionId)?.SliderScores)).ToList();
     }
 
-    private async Task<AssessmentView> ViewAsync(Assessment a, CancellationToken ct) => new(a.Id, a.SessionId!.Value, a.PlayerSportProfile.PlayerId, a.Status!, await RevisionAsync(a.Id, ct), Map(a.Rubric), await MarksAsync(a, ct), a.TotalScore, a.BandResult, a.PlayerSportProfile.CurrentScore, a.PlayerSportProfile.CurrentBand);
+    private async Task<AssessmentView> ViewAsync(Assessment a, CancellationToken ct)
+    {
+        var marks = await MarksAsync(a, ct);
+        var profile = a.PlayerSportProfile;
+        var view = new AssessmentView(a.Id, a.SessionId!.Value, profile.PlayerId, a.Status!, await RevisionAsync(a.Id, ct),
+            Map(a.Rubric), marks, a.TotalScore, a.BandResult, profile.CurrentScore, profile.CurrentBand);
+        if (a.Status != "draft" || !marks.Any(m => m.Score is null) ||
+            !string.Equals(profile.RatingStatus, "rated", StringComparison.OrdinalIgnoreCase))
+            return view;
+
+        var previous = await repository.LatestPublishedObservationAsync(profile.Id, a.Id, ct);
+        if (previous is null) return view;
+
+        var evidence = await EvidenceAsync(previous.Id, ct);
+        var startingMarks = new List<MarkInput>();
+        foreach (var dimension in a.Rubric.RubricDimensions)
+        {
+            var prior = previous.AssessmentScores.FirstOrDefault(s => s.Dimension.Code == dimension.Code);
+            if (prior?.Score is not short level) continue;
+            var priorEvidence = evidence.FirstOrDefault(m => m.DimensionId == prior.DimensionId);
+            var sliders = priorEvidence?.SliderScores ?? ReadLegacySliderScores(priorEvidence?.Evidence);
+            startingMarks.Add(new MarkInput(dimension.Id, level, null, sliders));
+        }
+
+        return view with { StartingMarks = startingMarks };
+    }
+
+    private static IReadOnlyList<short>? ReadLegacySliderScores(string? evidence)
+    {
+        const string prefix = "[Chỉ số thành phần:";
+        if (evidence is null || !evidence.StartsWith(prefix, StringComparison.Ordinal)) return null;
+        var end = evidence.IndexOf(']');
+        if (end < 0) return null;
+        var header = evidence[prefix.Length..end].Split('•')[0];
+        var scores = Regex.Matches(header, @":\s*([0-9]{1,2})\s*/\s*10")
+            .Select(match => short.Parse(match.Groups[1].Value)).ToArray();
+        return scores.Length == 4 && scores.All(score => score <= 10) ? scores : null;
+    }
     private static RubricView Map(Rubric r) => new(r.Id, r.SportId, r.Version, r.Name, SportAssessmentScoring.Supports(r), r.RubricDimensions.OrderBy(d => d.Code).Select(d => new CriterionView(d.Id, d.Code, d.Name, d.WeightPercent)).ToList());
     private void Audit(Assessment a, string action, object value) => repository.AddAuditLogs(new AuditLog { ActorId = a.AssessorId, Action = action, EntityType = "Assessment", EntityId = a.Id, NewValue = JsonSerializer.Serialize(value) });
     private static AssessmentException Error(int status, string message) => new(status, message);
