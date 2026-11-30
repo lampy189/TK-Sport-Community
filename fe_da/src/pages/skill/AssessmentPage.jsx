@@ -1,7 +1,6 @@
-import SkillReviews from "./SkillReviews";
 import PaginatedList from '../../components/ui/PaginatedList';
 import { useEffect, useRef, useState } from "react";
-import { CalendarDays, ClipboardPenLine, UserRound } from "lucide-react";
+import { CalendarDays, ClipboardPenLine, Sprout, UserRound } from "lucide-react";
 import SectionLayout from "../../components/layout/SectionLayout";
 import AssignedSessionsTimetable from "../payment/AssignedSessionsTimetable";
 import { workflowRequest } from "../workflowClient";
@@ -16,29 +15,28 @@ import {
   serializeSubSkillEvidence,
 } from "./dimensionAnchors";
 
-// RP1 Appendix A2: keep the referee rubric distinct from the self-survey.
-const observations = {
-  D1: "Quan sát giao và trả cầu, phông, nâng, bỏ nhỏ, cầu lưới, tạt và đập cầu; chú ý khả năng kiểm soát và sự đa dạng kỹ thuật.",
-  D2: "Quan sát tư thế sẵn sàng, di chuyển tới cầu, thăng bằng khi chạm cầu và hồi vị phù hợp.",
-  D3: "Quan sát độ ổn định, điểm rơi và lỗi tự đánh hỏng qua nhiều pha cầu có tốc độ tương đương.",
-  D4: "Quan sát lựa chọn giữ cầu, tấn công, phòng thủ, sử dụng khoảng trống và thích ứng với tình huống.",
-  D5: "Quan sát giao tiếp, trách nhiệm cầu giữa sân, bọc lót và đội hình công–thủ khi phối hợp với đồng đội.",
-};
-const levels = [
-  { score: 0, tag: "Chưa thể hiện", desc: "Cần hướng dẫn nhiều lần hoặc chưa thực hiện được trong tình huống quan sát đơn giản." },
-  { score: 1, tag: "Bước đầu hình thành", desc: "Đôi lúc thực hiện được động tác đơn giản, nhưng chưa duy trì khi điều kiện thay đổi." },
-  { score: 2, tag: "Đáp ứng cơ bản", desc: "Sử dụng được trong các pha cầu giao lưu thông thường, còn hạn chế khi chịu áp lực." },
-  { score: 3, tag: "Ổn định", desc: "Lặp lại kỹ thuật và quyết định hiệu quả trong nhiều tình huống giao lưu tương đương." },
-  { score: 4, tag: "Thích ứng tốt", desc: "Giữ kiểm soát và điều chỉnh hiệu quả trong các tình huống giao lưu có độ khó cao hơn." },
+const wristbandColors = [
+  { name: "đỏ", color: "#d32f2f" },
+  { name: "cam", color: "#f57c00" },
+  { name: "vàng", color: "#efbd00" },
+  { name: "xanh lá", color: "#388e3c" },
+  { name: "xanh ngọc", color: "#008e9b" },
+  { name: "xanh dương", color: "#2163d5" },
+  { name: "tím", color: "#8043bd" },
+  { name: "hồng", color: "#d43e87" },
 ];
-// Observation guidance for retained pilot forms; scores and weights are unchanged.
-const pilotDescriptions = {
-  D1: ["Chưa kiểm soát được giao, trả và đánh cầu qua lưới dù ở tình huống đơn giản.", "Giao và trả cầu đơn giản được từng lúc; phông, nâng và bỏ nhỏ còn thiếu kiểm soát.", "Dùng được giao, phông, nâng và bỏ nhỏ trong pha cầu thông thường; tạt, đập còn hạn chế khi bị ép.", "Phối hợp giao, trả, phông, bỏ nhỏ, tạt và đập ổn định, có hướng và điểm rơi rõ.", "Điều chỉnh lực, hướng và loại cú đánh hiệu quả ngay khi bị ép; giữ kiểm soát qua nhiều tình huống khó."],
-  D2: ["Chưa có tư thế sẵn sàng; thường không tới được cầu hoặc mất thăng bằng khi đánh.", "Di chuyển tới cầu gần nhưng còn chậm, mất thăng bằng và ít hồi vị.", "Di chuyển được tới các góc sân ở tốc độ vừa; giữ thăng bằng và biết hồi vị.", "Chuẩn bị chân tốt, tới cầu đúng nhịp và hồi vị ổn định trong nhiều pha liên tiếp.", "Đổi hướng, xử lý cầu bị ép và hồi vị nhanh; giữ thăng bằng khi nhịp cầu tăng."],
-  D3: ["Thường đánh hỏng ngay ở pha cầu đơn giản; chưa kiểm soát được điểm rơi.", "Giữ được vài lượt cầu chậm nhưng điểm rơi thất thường và còn nhiều lỗi tự đánh hỏng.", "Duy trì pha cầu tốc độ vừa, có điểm rơi chủ đích; lỗi tăng khi bị gây áp lực.", "Lặp lại điểm rơi phù hợp và ít tự đánh hỏng trong nhiều pha cầu tương đương.", "Giữ độ chính xác, độ bền pha cầu và hạn chế lỗi ngay khi tốc độ hoặc áp lực tăng."],
-  D4: ["Chưa phân biệt tình huống nên giữ cầu, phòng thủ hay tấn công.", "Có ý định lựa chọn cú đánh nhưng thường đánh vào vị trí thuận lợi của đối phương.", "Biết giữ cầu khi bị động, tấn công cầu thuận lợi và tìm khoảng trống dễ thấy.", "Chọn công–thủ hợp lý, khai thác khoảng trống và điều chỉnh theo diễn biến pha cầu.", "Đọc tình huống sớm, thay đổi nhịp và phương án để tạo lợi thế khi đối phương thích ứng."],
-  D5: ["Chưa phân chia trách nhiệm; thường bỏ cầu giữa sân hoặc di chuyển trùng đồng đội.", "Có gọi cầu và phân chia vị trí nhưng bọc lót, chuyển công–thủ còn chậm.", "Biết nhận cầu giữa sân, bọc lót và giữ đội hình công–thủ cơ bản.", "Giao tiếp rõ, luân chuyển vị trí và bọc lót ổn định qua nhiều pha cầu.", "Phối hợp chuyển công–thủ nhanh, xử lý khoảng trống và hỗ trợ đồng đội hiệu quả khi bị ép."],
-};
+
+function assignWristbands(sessionId, players) {
+  const palette = [...wristbandColors];
+  let seed = Number(sessionId) >>> 0;
+  for (let index = palette.length - 1; index > 0; index--) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    const swap = Math.floor((seed / 2 ** 32) * (index + 1));
+    [palette[index], palette[swap]] = [palette[swap], palette[index]];
+  }
+  const playerIds = players.map(player => player.playerId).sort((a, b) => a - b);
+  return new Map(playerIds.map((id, index) => [id, palette[index % palette.length]]));
+}
 
 function previewBandFromScore(score) {
   return score == null ? null : 'B' + Math.min(5, Math.floor(score / 20) + 1);
@@ -50,6 +48,10 @@ function observation(code, mark) {
   if (mark.score == null || mark.sliderScores?.length !== parsed.subSkillList.length) return parsed;
   const subSkillList = parsed.subSkillList.map((sk,i)=>({...sk,value10:mark.sliderScores[i]}));
   return {...parsed,hasRecordedSliders:true,subSkillList,subSkillMap:Object.fromEntries(subSkillList.map(sk=>[sk.code,sk.value10]))};
+}
+
+function startingMark(form, mark) {
+  return form.startingMarks?.find((item) => item.dimensionId === mark.dimensionId);
 }
 
 export default function AssessmentPage({ dirtyRef } = {}) {
@@ -172,40 +174,37 @@ export default function AssessmentPage({ dirtyRef } = {}) {
     );
   }
 
-  function updateCriterionLevelPreset(criterionCode, dimensionId, newScore0to4) {
+  function setCriterionScore(criterionCode, dimensionId, score) {
     setForm((current) => ({
       ...current,
-      marks: current.marks.map((m) => {
-        if (m.dimensionId !== dimensionId) return m;
-        if (newScore0to4 == null) {
-          return { ...m, score: null, sliderScores: null };
-        }
-        const parsed = parseSubSkillEvidence(criterionCode, m.evidence, newScore0to4);
-        const anchor = DIMENSION_ANCHORS[criterionCode];
-        const subSkills = anchor?.subSkills || [];
-        if (subSkills.length === 0) {
-          return { ...m, score: newScore0to4 };
-        }
-        const nextMap = {};
-        subSkills.forEach((sk, i) => {
-          nextMap[sk.code] = i % 2 ? Math.ceil(newScore0to4 * 2.5) : Math.floor(newScore0to4 * 2.5);
-        });
-        const nextEvidence = serializeSubSkillEvidence(
-          criterionCode,
-          nextMap,
-          parsed.customNote
-        );
-        return {
-          ...m,
-          score: newScore0to4,
-          sliderScores: subSkills.map(sk => nextMap[sk.code]),
-          evidence: nextEvidence,
-        };
-      }),
+      marks: current.marks.map((mark) => mark.dimensionId === dimensionId ? {
+        ...mark,
+        score,
+        sliderScores: null,
+        evidence: parseSubSkillEvidence(criterionCode, mark.evidence, mark.score).customNote,
+      } : mark),
     }));
     setDirty(true);
     setMessage("");
     setConfirmed(false);
+  }
+  function startingValue(assessment) {
+    const attendee = players.find((p) => p.playerId === assessment.playerId);
+    return attendee?.ratingStatus?.toLowerCase() === "rated"
+      ? Math.max(0, Math.min(10, Math.round((assessment.currentScore ?? 0) / 10)))
+      : 0;
+  }
+
+  function startingObservation(assessment, code, mark) {
+    const parsed = observation(code, mark);
+    if (mark.score != null) return parsed;
+    const prior = startingMark(assessment, mark);
+    const fallback = prior?.score == null ? startingValue(assessment) : Math.round(prior.score * 2.5);
+    const subSkillList = parsed.subSkillList.map((skill, index) => ({
+      ...skill,
+      value10: prior?.sliderScores?.[index] ?? fallback,
+    }));
+    return { ...parsed, subSkillList, subSkillMap: Object.fromEntries(subSkillList.map(skill => [skill.code, skill.value10])) };
   }
 
   function updateSubSkillSlider(criterionCode, dimensionId, subSkillCode, newValue10) {
@@ -214,14 +213,14 @@ export default function AssessmentPage({ dirtyRef } = {}) {
       ...current,
       marks: current.marks.map((m) => {
         if (m.dimensionId !== dimensionId) return m;
-        const parsed = observation(criterionCode, m);
+        const parsed = startingObservation(current, criterionCode, m);
         const nextMap = {
           ...parsed.subSkillMap,
           [subSkillCode]: clamped,
         };
         const anchor = DIMENSION_ANCHORS[criterionCode];
         const subSkills = anchor?.subSkills || [];
-        const values = subSkills.map((sk) => nextMap[sk.code] ?? 5);
+        const values = subSkills.map((sk) => nextMap[sk.code]);
         const calc = calculateCriterionFromSubSkills(values);
         const nextEvidence = serializeSubSkillEvidence(
           criterionCode,
@@ -287,7 +286,8 @@ export default function AssessmentPage({ dirtyRef } = {}) {
   const liveBandLabel = previewBandFromScore(preview);
   const ready = preview != null;
   const player = players.find((p) => p.playerId === form?.playerId);
-  const session = sessions.find((s) => String(s.id) === sessionId);
+  const session = selectedSession;
+  const wristbands = assignWristbands(sessionId, players);
 
   return (
     <SectionLayout
@@ -367,10 +367,22 @@ export default function AssessmentPage({ dirtyRef } = {}) {
               {players.map(p => {
                 const selected = form?.playerId === p.playerId;
                 const action = p.assessmentId ? "Mở phiếu" : "Chấm điểm";
+                const wristband = wristbands.get(p.playerId);
+                const wristbandLabel = `Băng tay màu ${wristband.name}`;
                 return (
                   <li key={p.playerId} className={selected ? "is-selected" : undefined}>
                     <div className="assessment-roster-player">
-                      <strong>{p.name}</strong>
+                      <span className="assessment-wristband" role="img" aria-label={wristbandLabel}
+                        title={wristbandLabel} style={{ backgroundColor: wristband.color }} />
+                      <strong className="assessment-roster-name">
+                        {p.name}
+                        {p.ratingStatus?.toLowerCase() === "provisional" && (
+                          <span className="assessment-new-player" tabIndex={0} aria-label="Người mới tham gia">
+                            <Sprout size={14} aria-hidden="true" />
+                            <span className="assessment-new-player-tooltip" aria-hidden="true">Người mới tham gia</span>
+                          </span>
+                        )}
+                      </strong>
                       <small>{p.band || "Chưa xếp hạng"}</small>
                     </div>
                     <span className="assessment-roster-status" data-has-form={Boolean(p.assessmentId)}>
@@ -578,16 +590,7 @@ export default function AssessmentPage({ dirtyRef } = {}) {
                     score: null,
                     evidence: "",
                   };
-                  const anchors =
-                    DIMENSION_ANCHORS[c.code] ||
-                    (pilotDescriptions[c.code] && {
-                      subtitle: observations[c.code],
-                      levels: levels.map((level, i) => ({
-                        ...level,
-                        desc: pilotDescriptions[c.code][i],
-                      })),
-                    });
-                  const parsed = observation(c.code, m);
+                  const parsed = startingObservation(form, c.code, m);
                   const subSkills = parsed.subSkillList || [];
                   const isObserved = m.score != null;
 
@@ -604,7 +607,7 @@ export default function AssessmentPage({ dirtyRef } = {}) {
                             · {c.weightPercent}%
                           </span>
                           <h3 id={`criterion-${c.id}`}>
-                            {c.code} — {c.name}
+                            {c.name}
                           </h3>
                         </div>
                         <div className="sp-q-score-pill">
@@ -614,7 +617,7 @@ export default function AssessmentPage({ dirtyRef } = {}) {
                           <span>
                             {m.score == null
                               ? "Chưa quan sát"
-                              : `Mức ${m.score}/4`}
+                              : "Điểm tiêu chí"}
                           </span>
                         </div>
                       </div>
@@ -628,7 +631,7 @@ export default function AssessmentPage({ dirtyRef } = {}) {
 
                           <div className="assessment-sliders-grid">
                             {subSkills.map((sk, skIdx) => {
-                              const currentVal = isObserved ? sk.value10 : 0;
+                              const currentVal = sk.value10;
                               const tierInfo = getSliderTierInfo(currentVal);
                               return (
                                 <div
@@ -645,9 +648,9 @@ export default function AssessmentPage({ dirtyRef } = {}) {
                                         {index + 1}.{skIdx + 1}. {sk.name}
                                       </span>
                                       {sk.unit && (
-                                        <span className="assessment-slider-unit">
-                                          Đơn vị đo: {sk.unit}
-                                        </span>
+                                        <small className="assessment-slider-unit">
+                                          * Đơn vị đo: {sk.unit}
+                                        </small>
                                       )}
                                     </div>
                                     <div className="assessment-slider-badges">
@@ -656,12 +659,10 @@ export default function AssessmentPage({ dirtyRef } = {}) {
                                       >
                                         {isObserved
                                           ? `${tierInfo.label} (${tierInfo.bandHint})`
-                                          : "Chưa kéo thanh trượt"}
+                                          : "Điểm mặc định"}
                                       </span>
                                       <strong className="assessment-slider-score">
-                                        {isObserved
-                                          ? `${currentVal} / 10`
-                                          : "— / 10"}
+                                        {`${currentVal} / 10`}
                                       </strong>
                                     </div>
                                   </div>
@@ -697,7 +698,7 @@ export default function AssessmentPage({ dirtyRef } = {}) {
                                             !form.rubric.scoringSupported
                                           }
                                           className={`assessment-tick-btn ${
-                                            isObserved && currentVal === tick
+                                            currentVal === tick
                                               ? "is-active-tick"
                                               : ""
                                           }`}
@@ -723,58 +724,25 @@ export default function AssessmentPage({ dirtyRef } = {}) {
                         </div>
                       )}
 
-                      {/* 2. MỨC QUY ĐỔI TIÊU CHÍ (0 - 4) */}
-                      <div className="assessment-level-presets-header">
-                        <span>
-                          Mức quy đổi (0–4)
-                        </span>
-                      </div>
-
-                      <div
-                        className="sp-level-options"
-                        role="radiogroup"
-                        aria-labelledby={`criterion-${c.id}`}
-                      >
-                        {[
-                          {
-                            score: null,
-                            tag: "Chưa quan sát",
-                            desc: "Chưa đủ bằng chứng để chấm tiêu chí này. Không tính là 0 điểm.",
-                          },
-                          ...(anchors?.levels || levels),
-                        ].map((level) => (
-                          <label
-                            key={level.score ?? "unobserved"}
-                            className={`sp-level-option ${
-                              m.score === level.score ? "is-checked" : ""
-                            }`}
-                          >
-                            <input
-                              type="radio"
-                              name={`assessment-${form.id}-${c.id}`}
-                              checked={m.score === level.score}
-                              disabled={!form.rubric.scoringSupported}
-                              onChange={() =>
-                                updateCriterionLevelPreset(
-                                  c.code,
-                                  c.id,
-                                  level.score
-                                )
-                              }
-                            />
-                            <span className="sp-level-top">
-                              <span className="sp-level-tag">{level.tag}</span>
-                              {level.score != null && (
-                                <span className="sp-level-pts">
-                                  {level.score} điểm
-                                </span>
-                              )}
-                            </span>
-                            <span className="sp-level-desc">{level.desc}</span>
-                          </label>
-                        ))}
-                      </div>
-
+                      {subSkills.length === 0 && form.rubric.scoringSupported && (
+                        <div className="assessment-slider-ticks" role="group" aria-label={`Điểm ${c.name}`}>
+                          {[0, 1, 2, 3, 4].map((score) => (
+                            <button key={score} type="button" className={`assessment-tick-btn ${
+                              score === (m.score ?? startingMark(form, m)?.score ?? Math.round(startingValue(form) / 2.5))
+                                ? "is-active-tick"
+                                : ""
+                            }`} onClick={() => setCriterionScore(c.code, c.id, score)}>
+                              {score}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                      {isObserved && (
+                        <button type="button" className="button button-secondary assessment-clear-score"
+                          onClick={() => setCriterionScore(c.code, c.id, null)}>
+                          Đặt lại tiêu chí
+                        </button>
+                      )}
                       {!form.rubric.scoringSupported && (
                         <p>
                           Môn/rubric này chưa hỗ trợ chấm điểm. Bạn vẫn có thể
@@ -995,7 +963,6 @@ export default function AssessmentPage({ dirtyRef } = {}) {
           </>
         )}
       </div>
-      <SkillReviews role="referee" kind="appeals" openOnly />
     </SectionLayout>
   );
 }

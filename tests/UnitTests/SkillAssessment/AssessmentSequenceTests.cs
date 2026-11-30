@@ -24,8 +24,40 @@ public sealed class AssessmentSequenceTests(ITestOutputHelper output)
         Assert.True(draft.Revision > 0);
         Assert.Equal(5, draft.Marks.Count);
         Assert.All(draft.Marks, mark => Assert.Null(mark.Score));
+        Assert.Empty(draft.StartingMarks);
         Assert.Equal(BadmintonScoring.RubricVersion, draft.Rubric.Version);
         Assert.Single(fixture.Db.AuditLogs, log => log.Action == "assessment_opened");
+    }
+
+    [Fact]
+    public async Task OpeningDraftUsesLatestPublishedSliderValuesWithoutScoringTheDraft()
+    {
+        await using var fixture = await AssessmentFixture.Create(output, "Previous referee scores serve as initial slider values only");
+        await fixture.SetRated(score: 65, band: "B4");
+        await fixture.AddObservation(days: -2, total: 60);
+        await fixture.AddObservation(days: -1, total: 65);
+        var latest = await fixture.Db.Assessments.OrderByDescending(a => a.Id).FirstAsync();
+        var dimensions = fixture.Rubric.RubricDimensions.OrderBy(d => d.Id).Take(2).ToArray();
+        latest.AssessmentScores.Add(new AssessmentScore { Dimension = dimensions[0], Score = 2 });
+        latest.AssessmentScores.Add(new AssessmentScore { Dimension = dimensions[1], Score = 2 });
+        fixture.Db.AuditLogs.Add(new AuditLog
+        {
+            ActorId = latest.AssessorId,
+            Action = "assessment_saved",
+            EntityType = "Assessment",
+            EntityId = latest.Id,
+            NewValue = JsonSerializer.Serialize(new AssessmentEvidence(fixture.Clock.GetUtcNow(), [
+                new MarkInput(dimensions[0].Id, 2, "Previous observer's note", [6, 5, 4, 5]),
+                new MarkInput(dimensions[1].Id, 2, "[Chỉ số thành phần: A: 3/10 | B: 4/10 | C: 5/10 | D: 6/10] Previous note"),
+            ])),
+        });
+        await fixture.Db.SaveChangesAsync();
+
+        var draft = await fixture.Open();
+        Assert.All(draft.Marks, mark => Assert.Null(mark.Score));
+        Assert.Equal(new short[] { 6, 5, 4, 5 }, draft.StartingMarks.Single(mark => mark.DimensionId == dimensions[0].Id).SliderScores);
+        Assert.Equal(new short[] { 3, 4, 5, 6 }, draft.StartingMarks.Single(mark => mark.DimensionId == dimensions[1].Id).SliderScores);
+        Assert.All(draft.StartingMarks, mark => Assert.Null(mark.Evidence));
     }
 
     [Fact]
