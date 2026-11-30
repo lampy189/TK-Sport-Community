@@ -30,6 +30,46 @@ public sealed class ApplicationCenterDatabaseTests
     private static Sep490Context Db(IDataAccessContext? scope = null) => new(new DbContextOptionsBuilder<Sep490Context>().UseSqlServer(Connection).Options, scope);
 
     [DatabaseFact]
+    public async Task StockCountEvidenceImageIsSavedWithCountAndScopedToItsCenter()
+    {
+        await using var db = Db();
+        var staff = await db.Users.Where(u => u.VenueId != null && u.Role.Code.ToLower() == "staff")
+            .Where(u => db.StockItems.Any(s => EF.Property<long?>(s.Product, "VenueId") == u.VenueId))
+            .Select(u => new { u.Id, u.VenueId }).FirstAsync();
+        var venue = staff.VenueId;
+        var product = await db.StockItems.Where(s => EF.Property<long?>(s.Product, "VenueId") == venue)
+            .Select(s => s.ProductId).FirstAsync();
+        var foreign = await db.Venues.Where(v => v.Id != venue).Select(v => v.Id).FirstAsync();
+        var store = new SqlStockCountStore(Connection, new Scope("Staff", venue));
+        var counts = new be_da.Application.Services.StockCountService(store, TimeProvider.System);
+        var sheet = await counts.GetSheetAsync(product, default);
+        var png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+XnxoAAAAASUVORK5CYII=");
+        var request = new CreateStockCountRequest(product, sheet!.QuantityOnHand, sheet.StockVersion, EvidenceImage: png);
+
+        var invalid = await counts.CreateAsync(request with { EvidenceImage = [1, 2, 3] }, staff.Id, default);
+        Assert.Equal("VALIDATION_FAILED", invalid.ErrorCode);
+        var created = await counts.CreateAsync(request, staff.Id, default);
+        Assert.True(created.Success, created.Message);
+        var id = created.Count!.Id;
+        try
+        {
+            Assert.True(created.Count.HasEvidenceImage);
+            var localManager = new SqlStockCountStore(Connection, new Scope("Manager", venue));
+            var outsideManager = new SqlStockCountStore(Connection, new Scope("Manager", foreign));
+            var image = await localManager.GetEvidenceImageAsync(id, default);
+            Assert.NotNull(image);
+            Assert.Equal("image/png", image.ContentType);
+            Assert.Equal(png, image.Data);
+            Assert.Contains(await localManager.ListAsync(null, product, default), c => c.Id == id && c.HasEvidenceImage);
+            Assert.Null(await outsideManager.GetEvidenceImageAsync(id, default));
+        }
+        finally
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync($"DELETE dbo.stock_counts WHERE id={id}");
+        }
+    }
+
+    [DatabaseFact]
     public async Task ManagerCanSellNewProductAtInitialPriceAndActivateLegacyDraft()
     {
         await using var db = Db();

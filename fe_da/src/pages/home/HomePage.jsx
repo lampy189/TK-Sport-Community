@@ -13,6 +13,8 @@ import PlayerHome from "./PlayerHome";
 import PlayerChatbot from "../../components/PlayerChatbot";
 
 function restoreWorkspace(role, active) {
+  if (role === "staff" && active === "Thống kê doanh số") return "Báo cáo tổng hợp";
+  if (role === "owner" && active === "Phê duyệt") return "overview";
   if (role === "owner" && ["Cơ sở & sân", "Phân quyền Sport Center"].includes(active)) return "Cơ sở, sân và nhân sự";
   if (role === "manager" && ["Bán hàng", "Xử lý đơn hàng"].includes(active)) return "overview";
   if (role === "player" && active === "Thanh toán") return "Vé của tôi";
@@ -29,7 +31,7 @@ export default function HomePage({
   const config = roleHomeConfig[role] || roleHomeConfig.guest;
   const hasAssignedCenter = ["manager", "staff", "referee"].includes(role);
   const [active, setActive] = useState(() =>
-    ["owner", "manager", "staff"].includes(role) && new URLSearchParams(window.location.search).get("view") === "revenue" ? (role === "owner" ? "Kinh doanh" : "Thống kê doanh số") :
+    ["owner", "manager", "staff"].includes(role) && new URLSearchParams(window.location.search).get("view") === "revenue" ? (role === "owner" ? "Kinh doanh" : restoreWorkspace(role, "Thống kê doanh số")) :
     role === 'player' && new URLSearchParams(window.location.search).get('view') === 'invitations' ? 'Lời mời buổi chơi' :
     role !== "guest" && ["messages", "notifications"].includes(new URLSearchParams(window.location.search).get("view")) ? "Thông báo" :
     role === "staff" &&

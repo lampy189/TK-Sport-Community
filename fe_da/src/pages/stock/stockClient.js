@@ -29,6 +29,15 @@ async function call(path, options = {}, root = "/api/stock") {
 const send = (path, method, body) =>
   call(path, { method, body: JSON.stringify(body) });
 
+function encodeEvidenceImage(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result.split(",", 2)[1]);
+    reader.onerror = () => reject(new Error("Không đọc được tệp ảnh. Hãy chọn lại ảnh."));
+    reader.readAsDataURL(file);
+  });
+}
+
 export const categoryLabels = {
   Drink: "Đồ uống",
   Food: "Đồ ăn",
@@ -100,7 +109,9 @@ export const stockClient = {
   rejectSupplyRequest: (sessionId, requestId, note) =>
     send(`session-supplies/${sessionId}/requests/${requestId}/reject`, "POST", { note }),
   countSheet: (productId) => call(`products/${productId}/count-sheet`),
-  createCount: (body) => send("counts", "POST", body),
+  createCount: async (body, image) => send("counts", "POST", image
+    ? { ...body, evidenceImage: await encodeEvidenceImage(image) }
+    : body),
   counts: (status) => call(`counts${status ? `?status=${encodeURIComponent(status)}` : ""}`),
   approveCount: (id, expectedDifference, note) =>
     send(`counts/${id}/approve`, "POST", { expectedDifference, note: note || null }),

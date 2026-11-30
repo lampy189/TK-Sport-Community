@@ -28,6 +28,7 @@ public sealed class StockCountsController(IStockCountService counts, IAntiforger
 
     [HttpPost("counts")]
     [Authorize(Roles = "Staff")]
+    [RequestSizeLimit(3 * 1024 * 1024)]
     [ProducesResponseType(typeof(StockCountView), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
@@ -53,6 +54,15 @@ public sealed class StockCountsController(IStockCountService counts, IAntiforger
     {
         var count = await counts.GetAsync(id, cancellationToken);
         return count is null ? NotFound(new { code = "COUNT_NOT_FOUND", message = "Không tìm thấy phiếu kiểm kê." }) : Ok(count);
+    }
+
+    [HttpGet("counts/{id:long:min(1)}/evidence-image")]
+    public async Task<IActionResult> EvidenceImage(long id, CancellationToken cancellationToken)
+    {
+        var image = await counts.GetEvidenceImageAsync(id, cancellationToken);
+        Response.Headers.CacheControl = "private, no-store";
+        Response.Headers["X-Content-Type-Options"] = "nosniff";
+        return image is null ? NotFound() : File(image.Data, image.ContentType);
     }
 
     [HttpPost("counts/{id:long:min(1)}/approve")]
@@ -104,6 +114,7 @@ public sealed class StockCountsController(IStockCountService counts, IAntiforger
             "PRODUCT_NOT_FOUND" or "COUNT_NOT_FOUND" => NotFound(body),
             "VALIDATION_FAILED" or "UNIT_NOT_FOUND" or "QUANTITY_TOO_LARGE" => BadRequest(body),
             "SELF_APPROVAL" => StatusCode(StatusCodes.Status403Forbidden, body),
+            "EVIDENCE_STORAGE_UNAVAILABLE" => StatusCode(StatusCodes.Status503ServiceUnavailable, body),
             _ => Conflict(body)
         };
     }
