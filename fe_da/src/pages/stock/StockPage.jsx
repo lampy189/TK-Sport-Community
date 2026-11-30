@@ -1,5 +1,5 @@
 import PaginatedList from '../../components/ui/PaginatedList';
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ArrowDownToLine,
   ArrowUpFromLine,
@@ -22,7 +22,7 @@ import StockCountsView, { CountDialog } from "./StockCountsView";
 import SupplyReportView from "./SupplyReportView";
 import Dialog from "./StockDialog";
 import ProductPhoto from "../../components/ui/ProductPhoto";
-import ProductPhotoEditor from "./ProductPhotoEditor";
+import ProductPhotoEditor, { ProductPhotoPicker } from "./ProductPhotoEditor";
 import "./stock.css";
 
 const money = (value) =>
@@ -336,6 +336,12 @@ function StockCatalog({ canManage, canCount }) {
                         <Pencil size={16} />
                       </button>
                     )}
+                    {canManage && (
+                      <button className="button button-secondary" aria-label={`Sửa ảnh ${p.name}`}
+                        onClick={() => setDialog({ kind: "photo", product: p })}>
+                        Sửa ảnh
+                      </button>
+                    )}
                     <button
                       className="stock-icon-button"
                       aria-label={`Lịch sử nhập xuất ${p.name}`}
@@ -358,15 +364,22 @@ function StockCatalog({ canManage, canCount }) {
           photoRevision={photoRevisions[dialog.product?.id]}
           onPhotoChanged={photoChanged}
           onClose={() => setDialog(null)}
-          onSaved={(product) =>
+          onSaved={(product, pendingPhoto) => {
             saved(
               product,
               dialog.product
                 ? `Đã cập nhật ${product.name}.`
                 : `Đã thêm ${product.name} vào kho.`,
-            )
-          }
+            );
+            if (pendingPhoto) setDialog({ kind: "photo", product, ...pendingPhoto });
+          }}
         />
+      )}
+      {canManage && dialog?.kind === "photo" && (
+        <Dialog title={`Sửa ảnh · ${dialog.product.name}`} onClose={() => setDialog(null)}>
+          <ProductPhotoEditor product={dialog.product} revision={photoRevisions[dialog.product.id]}
+            onChanged={photoChanged} initialFile={dialog.file} initialError={dialog.error} />
+        </Dialog>
       )}
       {dialog?.kind === "move" && (
         <MovementDialog
@@ -430,6 +443,7 @@ function ProductDialog({ product, photoRevision, onPhotoChanged, onClose, onSave
   const baseName = units[0]?.unitName.trim() || "đơn vị chuẩn";
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [photo, setPhoto] = useState(null);
   const set = (key) => (e) =>
     setForm((f) => ({
       ...f,
@@ -438,6 +452,7 @@ function ProductDialog({ product, photoRevision, onPhotoChanged, onClose, onSave
 
   async function submit(e) {
     e.preventDefault();
+    if (busy) return;
     setBusy(true);
     setError("");
     const details = {
@@ -452,18 +467,23 @@ function ProductDialog({ product, photoRevision, onPhotoChanged, onClose, onSave
       })),
     };
     try {
-      onSaved(
-        editing
-          ? await stockClient.update(product.id, {
-              ...details,
-              isActive: form.isActive,
-            })
-          : await stockClient.create({
-              ...details,
-              sku: form.sku.trim().toUpperCase(),
-              initialQuantity: Number(form.initialQuantity),
-            }),
-      );
+      const updated = editing
+        ? await stockClient.update(product.id, { ...details, isActive: form.isActive })
+        : await stockClient.create({
+            ...details,
+            sku: form.sku.trim().toUpperCase(),
+            initialQuantity: Number(form.initialQuantity),
+          });
+      if (!editing && photo) {
+        try {
+          await stockClient.savePhoto(updated.id, photo);
+          onPhotoChanged(updated.id);
+        } catch (err) {
+          onSaved(updated, { file: photo, error: `Mặt hàng đã được thêm. Ảnh chưa lưu: ${err.message}` });
+          return;
+        }
+      }
+      onSaved(updated);
     } catch (err) {
       setError(err.message);
       setBusy(false);
@@ -473,10 +493,11 @@ function ProductDialog({ product, photoRevision, onPhotoChanged, onClose, onSave
   return (
     <Dialog
       title={editing ? "Sửa thông tin mặt hàng" : "Thêm mặt hàng"}
-      onClose={onClose}
+      onClose={() => { if (!busy) onClose(); }}
     >
       {editing && <ProductPhotoEditor product={product} revision={photoRevision} onChanged={onPhotoChanged} />}
       <form className="stock-form" onSubmit={submit}>
+        {!editing && <ProductPhotoPicker file={photo} onSelect={setPhoto} disabled={busy} />}
         <label>
           Mã hàng (SKU)
           <input
@@ -649,7 +670,7 @@ function ProductDialog({ product, photoRevision, onPhotoChanged, onClose, onSave
           </p>
         )}
         <div className="stock-form-actions">
-          <button type="button" className="button button-secondary" onClick={onClose}>
+          <button type="button" className="button button-secondary" onClick={onClose} disabled={busy}>
             Hủy
           </button>
           <button className="button button-primary" disabled={busy}>

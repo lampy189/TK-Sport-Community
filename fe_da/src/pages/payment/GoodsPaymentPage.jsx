@@ -1,11 +1,11 @@
-import { useEffect, useState } from "react";
-import { QRCodeSVG } from "qrcode.react";
+import { useCallback, useEffect, useState } from "react";
 import SectionLayout from "../../components/layout/SectionLayout";
 import { workflowRequest } from "../workflowClient";
 import "../workflow.css";
 import "./recovery.css";
 import GoodsHandoverPanel from "../stock/GoodsHandoverPanel";
 import ProductPhoto from "../../components/ui/ProductPhoto";
+import { openGoodsCheckout, useGoodsPaymentSync } from "./goodsCheckout";
 
 const root = "/api/v1/commerce/goods-orders";
 const money = n => `${Number(n).toLocaleString("vi-VN")} ₫`;
@@ -22,6 +22,16 @@ export default function GoodsPaymentPage({ initialOrderId }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const updateOrder = useCallback(updated => {
+    setOrder(current => current?.id === updated.id ? updated : current);
+    setOrders(list => list.map(item => item.id === updated.id ? updated : item));
+  }, []);
+  const pendingTransfer = order?.paymentState === "Pending" && order.paymentMethod === "payos";
+  useGoodsPaymentSync({
+    endpoint: order ? `${root}/${order.id}/confirm-transfer` : null,
+    enabled: !busy && pendingTransfer,
+    onUpdate: updateOrder,
+  });
   useEffect(() => {
     let active = true;
     async function load() {
@@ -50,14 +60,19 @@ export default function GoodsPaymentPage({ initialOrderId }) {
   async function mutate(action, body) {
     await run(async () => {
       const updated = await workflowRequest(`${root}/${order.id}/${action}`, "POST", body);
-      setOrder(updated);
-      setOrders(list => list.map(o => o.id === updated.id ? updated : o));
+      updateOrder(updated);
       setMessage(action === "deliver" ? "Đã giao đơn và cập nhật tồn kho, doanh số." :
         action === "receive" ? "Đã xác nhận khách nhận hàng." :
         action === "invoice" ? "Đã xuất hóa đơn." :
         updated.paymentState === "Paid" ? "Đã xác nhận đủ tiền cho đơn hàng hóa." :
-        updated.paymentState === "NeedsReview" ? "Giao dịch cần đối soát. Đơn chưa được xác nhận thanh toán." :
-        action === "confirm-transfer" ? "Chưa có giao dịch đủ điều kiện. Hãy kiểm tra lại sau khi khách chuyển khoản." : "Đã tạo hướng dẫn chuyển khoản.");
+        updated.paymentState === "NeedsReview" ? "Giao dịch cần đối soát. Đơn chưa được xác nhận thanh toán." : "");
+    });
+  }
+  function pay() {
+    return run(async () => {
+      const updated = order.checkoutUrl ? order : await workflowRequest(`${root}/${order.id}/payment-instructions`, "POST");
+      updateOrder(updated);
+      if (updated.paymentState === "Pending") openGoodsCheckout(updated, "goods-orders");
     });
   }
   const cart = order?.status?.toLowerCase() === "cart";
@@ -104,8 +119,8 @@ export default function GoodsPaymentPage({ initialOrderId }) {
         </tbody></table></div><strong>Tổng thanh toán: {money(order.totalAmount)}</strong>
         {order.expiresAt && !paid && <p>Hạn giữ hàng: {new Date(order.expiresAt).toLocaleString('vi-VN')}</p>}
         {!paid && order.paymentState!=='NeedsReview' && order.status!=='Cancelled' && <button className="button button-secondary" disabled={busy} onClick={()=>mutate('cancel')}>Hủy đơn / trả hàng giữ về kho</button>}
+        {(cart || pendingTransfer) && <button className="button button-primary" disabled={busy} onClick={pay}>Thanh toán qua payOS</button>}
         {cart && <>
-          <button className="button button-primary" disabled={busy} onClick={() => mutate("payment-instructions")}>Tạo mã chuyển khoản</button>
           <fieldset disabled={busy}><legend>Thanh toán tiền mặt</legend>
             <label>Số tiền khách đưa (VND)<input type="number" min="1" step="1" value={received} onChange={e => setReceived(e.target.value)} /></label>
             {received !== '' && Number(received) > order.totalAmount && <p role="status">Tiền thừa dự kiến: {money(Number(received) - order.totalAmount)}. Trường hợp trả tiền thừa đang chờ quy trình xử lý; chưa thể xác nhận thanh toán.</p>}
@@ -115,16 +130,6 @@ export default function GoodsPaymentPage({ initialOrderId }) {
           <button className="button button-secondary" disabled={busy || !cashAcknowledged || Number(received) !== order.totalAmount} onClick={() => mutate("confirm-cash", { receivedAmount: Number(received) })}>Xác nhận đã nhận tiền mặt</button>
         </>}
         {order.referenceCode && <p>Mã thanh toán: <strong>{order.referenceCode}</strong></p>}
-        {order.checkoutUrl && <>
-          <p>Quét mã để mở trang thanh toán payOS và dùng mã QR ngân hàng trên trang đó.</p>
-          <QRCodeSVG value={order.checkoutUrl} size={200} title="Mở thanh toán hàng hóa trên payOS" />
-          <a href={order.checkoutUrl} target="_blank" rel="noreferrer">Mở hướng dẫn chuyển khoản</a>
-          {order.expiresAt && <p>Hạn thanh toán: {new Date(order.expiresAt).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}</p>}
-        </>}
-        {!paid && order.paymentMethod === "payos" && <div className="workflow-actions">
-          {order.paymentState === "Pending" && !order.checkoutUrl && <button className="button button-secondary" disabled={busy} onClick={() => mutate("payment-instructions")}>Lấy lại hướng dẫn chuyển khoản</button>}
-          <button className="button button-primary" disabled={busy || order.paymentState === "NeedsReview"} onClick={() => mutate("confirm-transfer")}>Kiểm tra chuyển khoản</button>
-        </div>}
         <GoodsHandoverPanel order={order} canDeliver={waitingForDelivery(order)} busy={busy} onAction={mutate} />
         {paid && !order.invoice && <button className="button button-secondary" disabled={busy} onClick={() => mutate("invoice")}>Xuất hóa đơn</button>}
         {order.invoice && <article className="goods-invoice" aria-label="Hóa đơn bán hàng">

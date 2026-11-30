@@ -1,10 +1,10 @@
 import PaginatedList from '../../components/ui/PaginatedList';
 import ProductPhoto from '../../components/ui/ProductPhoto';
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { PackageCheck } from "lucide-react";
-import { QRCodeSVG } from "qrcode.react";
 import SectionLayout from "../../components/layout/SectionLayout";
 import { workflowRequest } from "../workflowClient";
+import { openGoodsCheckout, useGoodsPaymentSync } from "../payment/goodsCheckout";
 import "./stock.css";
 
 const root = "/api/v1/commerce/my-goods-orders";
@@ -33,7 +33,7 @@ export default function MyGoodsOrders({ embedded = false, refreshKey = 0, highli
   const [error, setError] = useState("");
   const [busyId, setBusyId] = useState(null);
   const [query, setQuery] = useState('');
-  const [detail, setDetail] = useState(null);
+  const [checkoutId, setCheckoutId] = useState(() => new URLSearchParams(window.location.search).get('goodsOrderId'));
   const scrolled = useRef("");
 
   useEffect(() => {
@@ -63,23 +63,26 @@ export default function MyGoodsOrders({ embedded = false, refreshKey = 0, highli
     }
   }
 
-  function remember(updated) {
-    setDetail(updated);
-    setOrders((list) => list.map((o) => (o.id === updated.id ? { ...o, ...updated } : o)));
-  }
+  const remember = useCallback(updated => {
+    setOrders(list => list.map(order => order.id === updated.id ? { ...order, ...updated } : order));
+  }, []);
+
+  const checkoutOrder = orders?.find(order => String(order.id) === String(checkoutId));
+  useGoodsPaymentSync({
+    endpoint: checkoutOrder ? `${root}/${checkoutOrder.id}/refresh` : null,
+    enabled: busyId === null && checkoutOrder?.paymentState === 'Pending',
+    onUpdate: remember,
+  });
 
   async function pay(id) {
     setBusyId(id);
     setError("");
-    try { remember(await workflowRequest(`${root}/${id}/payment-instructions`, "POST")); }
-    catch (e) { setError(e.message); }
-    finally { setBusyId(null); }
-  }
-
-  async function refreshPayment(id) {
-    setBusyId(id);
-    setError("");
-    try { remember(await workflowRequest(`${root}/${id}/refresh`, "POST")); }
+    try {
+      const updated = await workflowRequest(`${root}/${id}/payment-instructions`, "POST");
+      remember(updated);
+      setCheckoutId(id);
+      if (payable(updated)) openGoodsCheckout(updated, 'goods');
+    }
     catch (e) { setError(e.message); }
     finally { setBusyId(null); }
   }
@@ -97,7 +100,7 @@ export default function MyGoodsOrders({ embedded = false, refreshKey = 0, highli
     }
   }
 
-  const focusId = String(highlightId || new URLSearchParams(window.location.search).get('goodsOrderId') || '');
+  const focusId = String(highlightId || checkoutId || '');
   useEffect(() => {
     if (!orders || !focusId) return;
     const mark = `${refreshKey}:${focusId}`;
@@ -127,7 +130,6 @@ export default function MyGoodsOrders({ embedded = false, refreshKey = 0, highli
         <ul className="my-order-list">
           {<PaginatedList items={visible} listItem pageSize={embedded ? 5 : undefined}>{(order) => {
             const state = orderState(order);
-            const open = detail?.id === order.id;
             return (
               <li key={order.id} id={`goods-order-${order.id}`} className={String(order.id) === focusId ? 'is-current' : undefined}>
                 <div className="my-order-head">
@@ -142,13 +144,9 @@ export default function MyGoodsOrders({ embedded = false, refreshKey = 0, highli
                     </div>
                   ))}
                 </div>
-                {open && (detail.checkoutUrl || detail.invoice) && <section aria-label="Chứng từ thanh toán">
-                  {detail.invoice && <div><h4>Hóa đơn {detail.invoice.code}</h4><p>{new Date(detail.invoice.issuedAt).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})} · {money(detail.invoice.totalAmount)}</p></div>}
-                  {detail.checkoutUrl && <div className="store-pay-box">
-                    <QRCodeSVG value={detail.checkoutUrl} size={132} title="Mã thanh toán đơn hàng" />
-                    <a href={detail.checkoutUrl} target="_blank" rel="noreferrer">Mở trang thanh toán</a>
-                    {detail.expiresAt && <p>Hạn thanh toán: {new Date(detail.expiresAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}</p>}
-                  </div>}
+                {order.invoice && <section aria-label="Chứng từ thanh toán">
+                  <h4>Hóa đơn {order.invoice.code}</h4>
+                  <p>{new Date(order.invoice.issuedAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })} · {money(order.invoice.totalAmount)}</p>
                 </section>}
                 <div className="my-order-foot">
                   <strong>{money(order.totalAmount)}</strong>
@@ -156,9 +154,6 @@ export default function MyGoodsOrders({ embedded = false, refreshKey = 0, highli
                     <button type="button" className="button button-primary" disabled={busyId !== null} onClick={() => pay(order.id)}>
                       Thanh toán
                     </button>
-                  )}
-                  {open && detail.paymentMethod === 'payos' && detail.paymentState !== 'Paid' && (
-                    <button type="button" className="button button-secondary" disabled={busyId !== null} onClick={() => refreshPayment(order.id)}>Kiểm tra chuyển khoản</button>
                   )}
                   {order.canCancel && (
                     <button type="button" className="button button-secondary" disabled={busyId === order.id} onClick={() => cancel(order.id)}>
