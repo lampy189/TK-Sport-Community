@@ -8,7 +8,7 @@ import AssignedSessionsTimetable from './AssignedSessionsTimetable';
 import { LateEntryManagement } from '../late-entry/LateEntrySales';
 import './payment.css';
 import './checkin.css';
-import { canCheckIn, hasEnded, venueToday } from '../sessions/sessionTime';
+import { canCheckIn, hasEnded, sessionScheduleLabel, venueToday } from '../sessions/sessionTime';
 
 function SessionConditionBadge({ code }) {
   if (code === 'ready') return <span className="payment-badge confirmed">Sẵn sàng</span>;
@@ -249,12 +249,14 @@ export default function CheckInPage({ managerOnly = false }) {
         {selectedSession ? <div className="selected-session-summary">
           <strong>{selectedSession.sportName} · {selectedSession.courtName}</strong>
           <p>{managerOnly ? displayDate(selectedSession.sessionDate) : selectedSession.sessionDate} · {selectedSession.startTime} – {selectedSession.endTime}</p>
-          <p>{managerOnly && !sessionOpen ? 'Buổi hiện không thể điểm danh. Hãy chọn buổi khác.' : selectedSession.conditionMessage}</p>
+          <p>{managerOnly
+            ? (sessionOpen ? selectedSession.conditionMessage : 'Buổi hiện không thể điểm danh. Hãy chọn buổi khác.')
+            : sessionScheduleLabel(selectedSession, now) || selectedSession.conditionMessage}</p>
           <button type="button" className="button button-secondary" disabled={busy} onClick={() => selectSession(null)}>
             <ArrowLeft size={18} aria-hidden="true" />Chọn buổi khác
           </button>
         </div> : loadingSessions ? <p>Đang tải danh sách buổi được phân công…</p>
-          : !managerOnly ? <AssignedSessionsTimetable sessions={sessions} weekDate={weekDate}
+          : !managerOnly ? <AssignedSessionsTimetable sessions={sessions} weekDate={weekDate} now={now}
               onWeekDateChange={setWeekDate} onSelect={selectSession} busy={busy} />
           : displayedSessions.length === 0 ? <p>Hiện chưa có buổi nào được giao cho bạn.</p>
           : <div className="session-list">

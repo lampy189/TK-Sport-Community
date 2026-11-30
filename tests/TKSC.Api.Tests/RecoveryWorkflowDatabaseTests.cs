@@ -44,14 +44,16 @@ public class RecoveryWorkflowDatabaseTests
                 VenueId = center
             };
             var manager = Person("Manager", "manager", venue.Id);
+            var otherManager = Person("Other Manager", "manager", venue.Id);
             var staff = Person("Staff", "staff", venue.Id);
+            var otherStaff = Person("Other Staff", "staff", other.Id);
             var owner = Person("Owner", "owner", null);
             var payer = Person("External payer", "player", other.Id);
             var player = new Player
             {
                 User = Person("Holder", "player", venue.Id)
             };
-            db.Users.AddRange(manager, staff, owner, payer);
+            db.Users.AddRange(manager, otherManager, staff, otherStaff, owner, payer);
             db.Players.Add(player);
             await db.SaveChangesAsync();
             var sport = await db.Sports.FirstAsync();
@@ -137,7 +139,14 @@ public class RecoveryWorkflowDatabaseTests
             Assert.Equal(1, await db.AuditLogs.CountAsync(a => a.EntityType == "Refund" && a.EntityId == refund.Id && a.Action == "refund_completed"));
             var repo = new IncidentRepository(db);
             var workflow = new IncidentWorkflowService(repo, TimeProvider.System);
-            var claimed = (IncidentState)await workflow.Act(staff.Id, "inbox", ticket.Id, new("claim", "Staff takes responsibility for reported issue", 0));
+            Assert.Equal(staff.Id, Assert.Single(await repo.People(venue.Id)).Id);
+            var rejected = await Assert.ThrowsAsync<PaymentException>(() =>
+                workflow.Act(manager.Id, "inbox", ticket.Id, new("claim", "Assigning another manager should be denied", 0, otherManager.Id)));
+            Assert.Equal(403, rejected.StatusCode);
+            var selfClaimed = (IncidentState)await workflow.Act(manager.Id, "inbox", ticket.Id, new("claim", "Manager takes responsibility for reported issue", 0));
+            Assert.Equal(manager.Id, selfClaimed.AssignedTo);
+            var claimed = (IncidentState)await workflow.Act(manager.Id, "inbox", ticket.Id, new("claim", "Assign reported issue to staff at this venue", selfClaimed.Version, staff.Id));
+            Assert.Equal(staff.Id, claimed.AssignedTo);
             await Assert.ThrowsAsync<PaymentException>(() => workflow.Act(manager.Id, "inbox", ticket.Id, new("resolve", "Stale decision must not overwrite assignment", 0)));
             var closed = (IncidentState)await workflow.Act(staff.Id, "inbox", ticket.Id, new("resolve", "Original payer received refund and issue is resolved", claimed.Version));
             db.TicketSupportMessages.Add(new() { TicketId = ticket.Id, SenderId = payer.Id, Content = "New report after issue was closed", CreatedAt = closed.At.AddSeconds(1) });
@@ -197,7 +206,8 @@ public class RecoveryWorkflowDatabaseTests
             Assert.Equal(1, await db.StockMovements.CountAsync(m => m.ReferenceType == "OperationalException" && m.ReferenceId == proposal.Id));
             await workflow.Close(manager.Id, proposal.Id, "Verified stock balance and immutable movement");
             await db.Database.ExecuteSqlInterpolatedAsync($"EXEC sys.sp_set_session_context @key=N'tksc_role',@value=N'Staff'; EXEC sys.sp_set_session_context @key=N'tksc_venue',@value={other.Id};");
-            Assert.Null(await repo.Resource("refunds", refund.Id));
+            var foreignRefund = await Assert.ThrowsAsync<PaymentException>(() => workflow.Detail(otherStaff.Id, "refunds", refund.Id));
+            Assert.Equal(404, foreignRefund.StatusCode);
         }
         finally
         {
