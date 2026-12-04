@@ -9,6 +9,7 @@ using System.Security.Claims;
 using TKSC.Application.Services;
 
 namespace TKSC.Presentation.Controllers;
+
 [ApiController, Authorize]
 [Route("api/ticket-aftercare")]
 public class TicketAftercareController(ITicketAftercareService service, ITicketSupportService support, TKSC.Application.Interfaces.Services.ITicketRecoveryService recovery, IAntiforgery csrf) : ControllerBase
@@ -51,18 +52,18 @@ public class TicketAftercareController(ITicketAftercareService service, ITicketS
     public async Task<IActionResult> Refunds() => Ok(await service.RefundsAsync());
     [HttpPost("refunds/{id:long}/complete"), Authorize(Roles = "Staff,staff,Manager,manager,Owner,owner")]
     public Task<IActionResult> CompleteRefund(long id, Settlement input) => Write(() => service.CompleteRefundAsync(id, Actor, input.Evidence, input.BankReference));
-    [HttpPost("refunds/{id:long}/decision"), Authorize(Roles="Manager,manager,Owner,owner")]
-    public Task<IActionResult> DecideRefund(long id, RefundDecisionInput input) => Write(() => service.DecideRefundAsync(id,Actor,input));
-    [HttpPost("refunds/{id:long}/payout"), Authorize(Roles="Staff,staff,Manager,manager,Owner,owner")]
-    public Task<IActionResult> Payout(long id, RefundPayoutInput input) => Write(() => service.RecordRefundPayoutAsync(id,Actor,input));
-    [HttpPost("refunds/{id:long}/fail"), Authorize(Roles="Staff,staff,Manager,manager,Owner,owner")]
-    public Task<IActionResult> FailRefund(long id, IssueRequest input) => Write(() => service.FailRefundAsync(id,Actor,input.Reason));
-    [HttpGet("refunds/{id:long}/history"), Authorize(Roles="Staff,staff,Manager,manager,Owner,owner")]
+    [HttpPost("refunds/{id:long}/decision"), Authorize(Roles = "Manager,manager,Owner,owner")]
+    public Task<IActionResult> DecideRefund(long id, RefundDecisionInput input) => Write(() => service.DecideRefundAsync(id, Actor, input));
+    [HttpPost("refunds/{id:long}/payout"), Authorize(Roles = "Staff,staff,Manager,manager,Owner,owner")]
+    public Task<IActionResult> Payout(long id, RefundPayoutInput input) => Write(() => service.RecordRefundPayoutAsync(id, Actor, input));
+    [HttpPost("refunds/{id:long}/fail"), Authorize(Roles = "Staff,staff,Manager,manager,Owner,owner")]
+    public Task<IActionResult> FailRefund(long id, IssueRequest input) => Write(() => service.FailRefundAsync(id, Actor, input.Reason));
+    [HttpGet("refunds/{id:long}/history"), Authorize(Roles = "Staff,staff,Manager,manager,Owner,owner")]
     public async Task<IActionResult> RefundHistory(long id) => Ok(await service.RefundHistoryAsync(id));
     [HttpGet("reviews"), Authorize(Roles = "Staff,staff,Manager,manager,Owner,owner")]
     public async Task<IActionResult> Reviews() => Ok(await service.ReviewsAsync());
     [HttpPost("reviews/{id:long}/approve"), Authorize(Roles = "Staff,staff,Manager,manager,Owner,owner")]
-    public Task<IActionResult> Approve(long id, FlaggedPaymentApprovalRequest input) => Write(() => recovery.Act(Actor,id,"approve",new PaymentRecoveryInput(input.Evidence,input.BankTransactionId)));
+    public Task<IActionResult> Approve(long id, FlaggedPaymentApprovalRequest input) => Write(() => recovery.Act(Actor, id, "approve", new PaymentRecoveryInput(input.Evidence, input.BankTransactionId)));
     private bool IsStaff => User.IsInRole("Staff") || User.IsInRole("staff") || User.IsInRole("Manager") || User.IsInRole("manager") || User.IsInRole("Owner") || User.IsInRole("owner");
     [HttpGet("inbox"), Authorize(Roles = "Staff,staff,Manager,manager,Owner,owner")]
     public async Task<IActionResult> Inbox() => Ok(await support.Inbox());
