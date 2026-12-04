@@ -9,6 +9,7 @@ public interface IStockCountService
     Task<StockCountResult> CreateAsync(CreateStockCountRequest request, long staffUserId, CancellationToken cancellationToken);
     Task<OperationResult> ListAsync(string? status, long? productId, CancellationToken cancellationToken);
     Task<StockCountView?> GetAsync(long id, CancellationToken cancellationToken);
+    Task<ProductImage?> GetEvidenceImageAsync(long id, CancellationToken cancellationToken);
     Task<StockCountResult> ApproveAsync(long id, long deciderId, StockCountDecisionRequest request, CancellationToken cancellationToken);
     Task<StockCountResult> RejectAsync(long id, long deciderId, StockCountDecisionRequest request, CancellationToken cancellationToken);
     Task<OperationResult> GetSupplyReportAsync(DateOnly? from, DateOnly? to, CancellationToken cancellationToken);

@@ -1,5 +1,5 @@
 import OperationalExceptions from '../payment/OperationalExceptions';
-import { PolicyPage, BusinessReportPage, ApprovalHub } from '../operations/BusinessConsole';
+import { PolicyPage, BusinessReportPage } from '../operations/BusinessConsole';
 import TechnicalPage from '../operations/TechnicalPage';
 import RevenuePage from "../revenue/RevenuePage";
 import OperationsPage from '../operations/OperationsPage';
@@ -45,12 +45,11 @@ export default function HomeWorkspace({
   if (!preview && role === 'system-admin' && ['Cấu hình kỹ thuật','Sự cố'].includes(active)) return <TechnicalPage key={active} incidentsOnly={active === 'Sự cố'} />;
   if (!preview && ['owner','manager'].includes(role) && active === 'Chính sách & giá') return <PolicyPage role={role} user={user} />;
   if (!preview && ['owner','manager','staff'].includes(role) && active === 'Báo cáo tổng hợp') return <BusinessReportPage />;
-  if (!preview && role === 'owner' && active === 'Phê duyệt') return <ApprovalHub onOpen={onOpen} />;
   if (preview && import.meta.env.DEV && import.meta.env.VITE_PAYMENT_MODE === 'demo'
     && role === 'player' && ['Thanh toán', 'Vé của tôi'].includes(active))
     return <PaymentPage key={new URLSearchParams(window.location.search).get('orderId') || 'tickets'} initialView={new URLSearchParams(window.location.search).has('orderId') || active === 'Thanh toán' ? 'payment' : 'tickets'} />;
   if (!preview && role === 'manager' && active === 'Vé giờ lẻ') return <LateEntryManagement role={role}/>;
-  if (!preview && ["owner", "manager", "staff"].includes(role) && ["Kinh doanh", "Thống kê doanh số"].includes(active)) return <RevenuePage role={role} />;
+  if (!preview && ["owner", "manager"].includes(role) && ["Kinh doanh", "Thống kê doanh số"].includes(active)) return <RevenuePage role={role} />;
   if (!preview && ["staff","manager","owner"].includes(role) && active === "Ngoại lệ vận hành") return <OperationalExceptions role={role}/>;
   if (!preview && ((role === 'owner' && active === 'Cơ sở, sân và nhân sự') || (role === 'manager' && active === 'Cơ sở & sân')))
     return <OperationsPage role={role} />;

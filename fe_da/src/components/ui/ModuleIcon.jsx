@@ -43,7 +43,6 @@ const icons = {
   "Kinh doanh": ChartNoAxesCombined,
   "Chính sách & giá": ClipboardList,
   "Bổ nhiệm quản lý": Users,
-  "Phê duyệt": ClipboardCheck,
   "Tài khoản & truy cập": ShieldCheck,
   "Cấu hình kỹ thuật": Settings2,
   "Sự cố": Activity,

@@ -1,5 +1,5 @@
 import { ManagerList } from '../../components/ui/ManagerUI';
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, ClipboardCheck, RefreshCw, X } from "lucide-react";
 import SectionLayout from "../../components/layout/SectionLayout";
 import StatePanel from "../../components/ui/StatePanel";
@@ -16,6 +16,15 @@ const statusFilters = [
 ];
 
 const signed = (value, unit) => `${value > 0 ? "+" : ""}${number(value)} ${unit}`;
+const evidenceImageTypes = ["image/jpeg", "image/png", "image/webp"];
+
+function EvidenceImageLink({ count }) {
+  return count.hasEvidenceImage && (
+    <a className="stock-reorder" href={`/api/stock/counts/${count.id}/evidence-image`} target="_blank" rel="noopener noreferrer">
+      Xem ảnh bằng chứng
+    </a>
+  );
+}
 
 // RP3 UC-43 / UC-44 (task split 13/11/2026): Staff counts and proposes; the Manager decides; stock moves once.
 export default function StockCountsView({ role = "staff" }) {
@@ -136,6 +145,7 @@ export default function StockCountsView({ role = "staff" }) {
                   <td data-label="Lý do">
                     {c.reason || "—"}
                     {c.evidence && <span className="stock-reorder">Bằng chứng: {c.evidence}</span>}
+                    <EvidenceImageLink count={c} />
                     {c.decisionNote && (
                       <span className="stock-reorder">
                         {c.decidedByName}: {c.decisionNote}
@@ -223,6 +233,7 @@ function DecisionDialog({ count, approve, onClose, onDone }) {
           {number(count.systemQuantity)} {count.baseUnit}. Lý do: {count.reason || "—"}
           {count.evidence ? `. Bằng chứng: ${count.evidence}` : ""}.
         </p>
+        <EvidenceImageLink count={count} />
         <label>
           {approve ? "Ghi chú (không bắt buộc)" : "Lý do từ chối"}
           <textarea
@@ -265,6 +276,9 @@ export function CountDialog({ product, onClose, onSaved }) {
   const [quantity, setQuantity] = useState("");
   const [reason, setReason] = useState("");
   const [evidence, setEvidence] = useState("");
+  const [image, setImage] = useState(null);
+  const [imageError, setImageError] = useState("");
+  const imageInput = useRef(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -284,8 +298,17 @@ export function CountDialog({ product, onClose, onSaved }) {
   const counted = quantity === "" ? null : Number(quantity) * factor;
   const difference = sheet && counted != null ? counted - sheet.quantityOnHand : null;
 
+  function pickImage(event) {
+    const file = event.target.files[0];
+    const invalid = file && (!evidenceImageTypes.includes(file.type) || !file.size || file.size > 2 * 1024 * 1024);
+    setImage(invalid ? null : file ?? null);
+    setImageError(invalid ? "Chọn ảnh JPG, PNG hoặc WebP, tối đa 2 MB." : "");
+    if (invalid) event.target.value = "";
+  }
+
   async function submit(e) {
     e.preventDefault();
+    if (busy || imageError) return;
     setBusy(true);
     setError("");
     try {
@@ -297,7 +320,7 @@ export function CountDialog({ product, onClose, onSaved }) {
           stockVersion: sheet.stockVersion,
           reason: reason.trim() || null,
           evidence: evidence.trim() || null,
-        }),
+        }, image),
       );
     } catch (err) {
       if (err.data?.sheet) setSheet(err.data.sheet);
@@ -307,7 +330,7 @@ export function CountDialog({ product, onClose, onSaved }) {
   }
 
   return (
-    <Dialog title={`Kiểm kê – ${product.name}`} onClose={onClose}>
+    <Dialog title={`Kiểm kê – ${product.name}`} onClose={() => { if (!busy) onClose(); }}>
       {loadError ? (
         <p className="stock-error" role="alert">{loadError}</p>
       ) : !sheet ? (
@@ -366,9 +389,17 @@ export function CountDialog({ product, onClose, onSaved }) {
             <textarea rows={2} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} required={Boolean(difference)} />
           </label>
           <label>
-            Bằng chứng (số biên bản, ảnh, người chứng kiến…)
+            Ghi chú bằng chứng (số biên bản, người chứng kiến…)
             <input maxLength={500} value={evidence} onChange={(e) => setEvidence(e.target.value)} />
           </label>
+          <label>
+            Ảnh bằng chứng
+            <input ref={imageInput} type="file" accept={evidenceImageTypes.join(",")} onChange={pickImage} disabled={busy} />
+            <small>JPG, PNG hoặc WebP, tối đa 2 MB.</small>
+          </label>
+          {(image || imageError) && <button type="button" className="button button-secondary" disabled={busy}
+            onClick={() => { imageInput.current.value = ""; setImage(null); setImageError(""); }}>Bỏ ảnh</button>}
+          {imageError && <p className="stock-error" role="alert">{imageError}</p>}
           <p className="stock-hint">
             <ClipboardCheck size={14} aria-hidden="true" /> Lưu phiếu không làm thay đổi tồn kho. Có chênh lệch thì đề xuất được gửi Quản lý duyệt.
           </p>
@@ -378,10 +409,10 @@ export function CountDialog({ product, onClose, onSaved }) {
             </p>
           )}
           <div className="stock-form-actions">
-            <button type="button" className="button button-secondary" onClick={onClose}>
+            <button type="button" className="button button-secondary" onClick={onClose} disabled={busy}>
               Hủy
             </button>
-            <button className="button button-primary" disabled={busy || quantity === ""}>
+            <button className="button button-primary" disabled={busy || Boolean(imageError) || quantity === ""}>
               {busy ? "Đang lưu…" : difference ? "Gửi đề xuất điều chỉnh" : "Lưu phiếu kiểm kê"}
             </button>
           </div>

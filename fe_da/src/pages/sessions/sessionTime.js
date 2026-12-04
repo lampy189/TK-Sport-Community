@@ -7,6 +7,19 @@ export function sessionTime(date, time) {
   return Date.parse(`${date}T${String(time).slice(0, 8)}+07:00`);
 }
 
+export function sessionScheduleLabel(session, now) {
+  const status = session.sessionStatus?.toLowerCase();
+  if (status === 'cancelled') return 'Đã hủy';
+  if (status === 'suspended') return 'Tạm dừng';
+
+  const start = sessionTime(session.sessionDate, session.startTime);
+  const end = sessionTime(session.sessionDate, session.endTime);
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return '';
+  if (now < start) return 'Sắp tới';
+  if (now < end) return 'Đang diễn ra';
+  return 'Đã kết thúc';
+}
+
 export function hasEnded(session, now = Date.now()) {
   return sessionTime(session.sessionDate, session.endTime) <= now || String(session.status ?? session.sessionStatus).toLowerCase() === 'completed';
 }

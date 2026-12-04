@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../../api';
 import { DEFAULT_TIME_SLOTS } from '../../config/sessionTimeSlots';
 import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react';
+import { sessionScheduleLabel } from '../sessions/sessionTime';
 import '../../styles/sessions.css';
 
 const weekdays = ['Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7', 'CN'];
@@ -28,8 +29,8 @@ function shortDate(date) {
   return `${day}/${month}`;
 }
 
-export default function AssignedSessionsTimetable({ sessions, weekDate, onWeekDateChange, onSelect, busy, label = "Lịch điểm danh theo tuần", action = "Mở điểm danh", currentWeekLabel = "Tuần này" }) {
-  const today = dateInVietnam.format(new Date());
+export default function AssignedSessionsTimetable({ sessions, weekDate, onWeekDateChange, onSelect, busy, now, label = "Lịch điểm danh theo tuần", action = "Mở điểm danh", currentWeekLabel = "Tuần này" }) {
+  const today = dateInVietnam.format(now ?? new Date());
   const currentWeek = mondayOf(today);
   const start = mondayOf(weekDate || today);
   const days = weekdays.map((label, index) => ({ label, date: addDays(start, index) }));
@@ -94,15 +95,19 @@ export default function AssignedSessionsTimetable({ sessions, weekDate, onWeekDa
             const cards = <div className="timetable-cell-list">{assigned.map(session => {
               const badminton = session.sportName === 'Badminton';
               const sport = badminton ? 'Cầu lông' : session.sportName;
-              const status = labels[session.conditionCode] || 'Chưa sẵn sàng';
+              const status = now === undefined
+                ? (session.conditionCode && (labels[session.conditionCode] || 'Chưa sẵn sàng'))
+                : sessionScheduleLabel(session, now);
+              const accessibleName = [`${action} ${sport}`, session.courtName, shortDate(date), slot, status, session.assignmentLabel]
+                .filter(Boolean).join(', ');
               return <button key={session.sessionId} type="button" disabled={busy}
                 className={`timetable-event ${badminton ? 'is-badminton' : 'is-pickleball'}`}
-                aria-label={`${action} ${sport}, ${session.courtName}, ${shortDate(date)}, ${slot}`}
-                title={session.conditionMessage}
+                aria-label={accessibleName}
+                title={now === undefined ? session.conditionMessage : undefined}
                 onClick={() => onSelect(session.sessionId)}>
                 <strong className="timetable-event-title">{sport}</strong>
                 <span className="timetable-event-meta">{session.courtName}</span>
-                {session.conditionCode && <small>{status}</small>}
+                {status && <small>{status}</small>}
                 {session.assignmentLabel && <small>{session.assignmentLabel}</small>}
               </button>;
             })}</div>;

@@ -30,6 +30,90 @@ public sealed class ApplicationCenterDatabaseTests
     private static Sep490Context Db(IDataAccessContext? scope = null) => new(new DbContextOptionsBuilder<Sep490Context>().UseSqlServer(Connection).Options, scope);
 
     [DatabaseFact]
+    public async Task StockCountEvidenceImageIsSavedWithCountAndScopedToItsCenter()
+    {
+        await using var db = Db();
+        var staff = await db.Users.Where(u => u.VenueId != null && u.Role.Code.ToLower() == "staff")
+            .Where(u => db.StockItems.Any(s => EF.Property<long?>(s.Product, "VenueId") == u.VenueId))
+            .Select(u => new { u.Id, u.VenueId }).FirstAsync();
+        var venue = staff.VenueId;
+        var product = await db.StockItems.Where(s => EF.Property<long?>(s.Product, "VenueId") == venue)
+            .Select(s => s.ProductId).FirstAsync();
+        var foreign = await db.Venues.Where(v => v.Id != venue).Select(v => v.Id).FirstAsync();
+        var store = new SqlStockCountStore(Connection, new Scope("Staff", venue));
+        var counts = new be_da.Application.Services.StockCountService(store, TimeProvider.System);
+        var sheet = await counts.GetSheetAsync(product, default);
+        var png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+XnxoAAAAASUVORK5CYII=");
+        var request = new CreateStockCountRequest(product, sheet!.QuantityOnHand, sheet.StockVersion, EvidenceImage: png);
+
+        var invalid = await counts.CreateAsync(request with { EvidenceImage = [1, 2, 3] }, staff.Id, default);
+        Assert.Equal("VALIDATION_FAILED", invalid.ErrorCode);
+        var created = await counts.CreateAsync(request, staff.Id, default);
+        Assert.True(created.Success, created.Message);
+        var id = created.Count!.Id;
+        try
+        {
+            Assert.True(created.Count.HasEvidenceImage);
+            var localManager = new SqlStockCountStore(Connection, new Scope("Manager", venue));
+            var outsideManager = new SqlStockCountStore(Connection, new Scope("Manager", foreign));
+            var image = await localManager.GetEvidenceImageAsync(id, default);
+            Assert.NotNull(image);
+            Assert.Equal("image/png", image.ContentType);
+            Assert.Equal(png, image.Data);
+            Assert.Contains(await localManager.ListAsync(null, product, default), c => c.Id == id && c.HasEvidenceImage);
+            Assert.Null(await outsideManager.GetEvidenceImageAsync(id, default));
+        }
+        finally
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync($"DELETE dbo.stock_counts WHERE id={id}");
+        }
+    }
+
+    [DatabaseFact]
+    public async Task ManagerCanSellNewProductAtInitialPriceAndActivateLegacyDraft()
+    {
+        await using var db = Db();
+        var manager = await db.Users.Where(u => u.Role.Code.ToLower() == "manager" && u.VenueId != null)
+            .Select(u => new { u.Id, u.VenueId }).FirstAsync();
+        var stock = new SqlStockStore(Connection, new Scope("Manager", manager.VenueId));
+        var sku = $"TEST-{Guid.NewGuid():N}".ToUpperInvariant();
+        var legacySku = $"{sku}-DRAFT";
+        try
+        {
+            var created = await stock.CreateProductAsync(new(sku, "New stock item", null, 12000, 2, 3), manager.Id, default);
+            Assert.True(created.Success);
+            Assert.True(created.Product!.IsActive);
+            Assert.Equal(3, created.Product.QuantityOnHand);
+            Assert.Equal(12000, created.Product.UnitPriceVnd);
+
+            var draft = await stock.CreateProductAsync(new(legacySku, "Legacy draft", null, 9000, 1, 0, IsActive: false), manager.Id, default);
+            Assert.True(draft.Success);
+            Assert.False(draft.Product!.IsActive);
+            var draftId = draft.Product.Id;
+            await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE dbo.products SET requires_price_approval=1 WHERE id={draftId}");
+            var activated = await stock.UpdateProductAsync(draftId, new("Legacy draft", null, 9000, 1, true), default);
+            Assert.True(activated.Success);
+            Assert.True(activated.Product!.IsActive);
+            var changedPrice = await stock.UpdateProductAsync(draftId, new("Legacy draft", null, 10000, 1, true), default);
+            Assert.False(changedPrice.Success);
+
+            var products = await db.Products.Where(p => p.Sku == sku || p.Sku == legacySku).ToListAsync();
+            Assert.Equal(2, products.Count);
+            Assert.All(products, p => Assert.False(p.RequiresPriceApproval));
+        }
+        finally
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                DELETE m FROM dbo.stock_movements m JOIN dbo.stock_items s ON s.id=m.stock_item_id
+                JOIN dbo.products p ON p.id=s.product_id WHERE p.sku IN ({sku},{legacySku});
+                DELETE s FROM dbo.stock_items s JOIN dbo.products p ON p.id=s.product_id WHERE p.sku IN ({sku},{legacySku});
+                DELETE u FROM dbo.product_units u JOIN dbo.products p ON p.id=u.product_id WHERE p.sku IN ({sku},{legacySku});
+                DELETE dbo.products WHERE sku IN ({sku},{legacySku});
+                """);
+        }
+    }
+
+    [DatabaseFact]
     public async Task PersonnelQueriesAreScopedWithSqlPolicyOffAndOwnerSeesBothCenters()
     {
         await using var all = Db();

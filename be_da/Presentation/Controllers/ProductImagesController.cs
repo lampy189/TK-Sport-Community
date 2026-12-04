@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using be_da.Application.DTOs;
 using be_da.Application.Interfaces.Services;
+using be_da.Application.Validators;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -12,7 +13,7 @@ namespace be_da.Presentation.Controllers;
 [Route("api/products/{id:long:min(1)}/image")]
 public sealed class ProductImagesController(IProductImageService images, IAntiforgery antiforgery) : ControllerBase
 {
-    private const int MaxBytes = 2 * 1024 * 1024;
+    private const int MaxBytes = ImageUploadRules.MaxBytes;
 
     [HttpGet]
     public async Task<IActionResult> Read(long id, CancellationToken ct)

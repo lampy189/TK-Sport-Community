@@ -70,6 +70,8 @@ public sealed class IncidentWorkflowService(IIncidentRepository repository, Time
             var assignee = await repository.Actor(input.AssigneeId ?? actor);
             if (assignee.Id != actor && !manager)
                 throw new PaymentException(403, "Chỉ Manager/Owner được phân công người khác.");
+            if (assignee.Id != actor && assignee.Role != "staff")
+                throw new PaymentException(403, "Chỉ được phân công sự cố cho Staff.");
             await Scope(assignee, kind, id);
             next = next with
             {
