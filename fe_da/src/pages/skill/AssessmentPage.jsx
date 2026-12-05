@@ -1,3 +1,4 @@
+import { formatSkillScore, skillBandFromScore, skillLevels, skillTitle } from "../../config/skillScale";
 import PaginatedList from '../../components/ui/PaginatedList';
 import { useEffect, useRef, useState } from "react";
 import { CalendarDays, ClipboardPenLine, Sprout, UserRound } from "lucide-react";
@@ -36,10 +37,6 @@ function assignWristbands(sessionId, players) {
   }
   const playerIds = players.map(player => player.playerId).sort((a, b) => a - b);
   return new Map(playerIds.map((id, index) => [id, palette[index % palette.length]]));
-}
-
-function previewBandFromScore(score) {
-  return score == null ? null : 'B' + Math.min(5, Math.floor(score / 20) + 1);
 }
 
 // Structured observations are authoritative; legacy evidence remains the fallback.
@@ -281,9 +278,8 @@ export default function AssessmentPage({ dirtyRef } = {}) {
     form?.rubric.scoringSupported && scored === form.rubric.criteria.length
       ? Math.round(form.rubric.criteria.reduce((sum, c) => sum + criterionPoints(c, form.marks.find(m => m.dimensionId === c.id)), 0))
       : null;
-  const previewBand =
-    preview == null ? null : `B${Math.min(5, Math.floor(preview / 20) + 1)}`;
-  const liveBandLabel = previewBandFromScore(preview);
+  const previewBand = skillBandFromScore(preview);
+  const liveBandLabel = skillTitle(previewBand);
   const ready = preview != null;
   const player = players.find((p) => p.playerId === form?.playerId);
   const session = selectedSession;
@@ -383,7 +379,7 @@ export default function AssessmentPage({ dirtyRef } = {}) {
                           </span>
                         )}
                       </strong>
-                      <small>{p.band || "Chưa xếp hạng"}</small>
+                      <small>{skillTitle(p.band)}</small>
                     </div>
                     <span className="assessment-roster-status" data-has-form={Boolean(p.assessmentId)}>
                       {!p.profileId ? "Thiếu hồ sơ môn" : p.assessmentId ? "Có phiếu" : "Chưa chấm"}
@@ -416,8 +412,8 @@ export default function AssessmentPage({ dirtyRef } = {}) {
                 </h4>
                 <p>
                   {playerContext.profile?.sport || session?.name} · Điểm:{" "}
-                  {playerContext.profile?.currentScore ?? "Chưa có"} ·{" "}
-                  {playerContext.profile?.currentBand || "Chưa xếp Band"} ·{" "}
+                  {formatSkillScore(playerContext.profile?.currentScore)} ·{" "}
+                  {skillTitle(playerContext.profile?.currentBand)} ·{" "}
                   {playerContext.profile?.ratingStatus?.toLowerCase() === "rated"
                     ? "Đã xác nhận"
                     : "Chưa xác nhận"}
@@ -448,9 +444,9 @@ export default function AssessmentPage({ dirtyRef } = {}) {
                       {<PaginatedList items={playerContext.ratings} listItem hideShortPager>{(r) => (
                         <li key={r.id}>
                           {r.sessionDate} · {r.oldScore ?? "—"} /{" "}
-                          {r.oldBand || "Chưa xếp hạng"} →{" "}
+                          {skillTitle(r.oldBand)} →{" "}
                           <strong>
-                            {r.newScore ?? "—"} / {r.newBand}
+                            {formatSkillScore(r.newScore)} · {skillTitle(r.newBand)}
                           </strong>{" "}
                           · {r.rubric}
                         </li>
@@ -491,7 +487,7 @@ export default function AssessmentPage({ dirtyRef } = {}) {
                 <span>Tổng điểm</span>
                 <strong>
                   {preview != null
-                    ? `${preview} / 100 điểm · ${liveBandLabel}`
+                    ? `${formatSkillScore(preview)} điểm · ${liveBandLabel}`
                     : `Đã chấm ${scored}/${form.rubric.criteria.length} tiêu chí`}
                 </strong>
               </div>
@@ -539,23 +535,17 @@ export default function AssessmentPage({ dirtyRef } = {}) {
             )}
 
             <details className="assessment-summary">
-              <summary>Điểm và Band</summary>
+              <summary>Thang trình độ 1–10</summary>
                   <div
                     className="assessment-bands"
-                    aria-label="Ngưỡng điểm Band nội bộ"
+                    aria-label="Các mức trình độ"
                   >
-                    {[
-                      ["B1", "0–19"],
-                      ["B2", "20–39"],
-                      ["B3", "40–59"],
-                      ["B4", "60–79"],
-                      ["B5", "80–100"],
-                    ].map(([band, range]) => (
+                    {skillLevels.map(({ code: band, range, title }) => (
                       <div
                         key={band}
                         className={previewBand === band ? "is-current" : ""}
                       >
-                        <strong>{band}</strong>
+                        <strong>{title}</strong>
                         <span>{range} điểm</span>
                         {previewBand === band && <small>Phiếu hiện tại</small>}
                       </div>
@@ -564,16 +554,16 @@ export default function AssessmentPage({ dirtyRef } = {}) {
                   <p className="assessment-preview" role="status">
                     Đã chấm {scored}/{form.rubric.criteria.length} tiêu chí ·{" "}
                     {preview == null
-                      ? "Chưa đủ quan sát để quy đổi Band"
-                      : `Điểm phiếu hiện tại: ${preview}/100 · ${previewBand}`}
+                      ? "Chưa đủ quan sát để xếp trình độ"
+                      : `Điểm phiếu hiện tại: ${formatSkillScore(preview)} · ${liveBandLabel}`}
                     {dirty && " · Chưa lưu"}
                   </p>
               <p>
                 Hồ sơ hiện tại:{" "}
                 {form.currentScore == null
                   ? "Chưa có điểm"
-                  : `${form.currentScore}/100`}{" "}
-                · {form.currentBand || "Chưa xếp Band"}. Lưu nháp chưa thay đổi
+                  : formatSkillScore(form.currentScore)}{" "}
+                · {skillTitle(form.currentBand)}. Lưu nháp chưa thay đổi
                 hồ sơ.
               </p>
             </details>
@@ -655,10 +645,10 @@ export default function AssessmentPage({ dirtyRef } = {}) {
                                     </div>
                                     <div className="assessment-slider-badges">
                                       <span
-                                        className={`assessment-slider-tier-pill is-tier-${tierInfo.tierIndex}`}
+                                        className={`assessment-slider-tier-pill ${tierInfo.colorClass}`}
                                       >
                                         {isObserved
-                                          ? `${tierInfo.label} (${tierInfo.bandHint})`
+                                          ? tierInfo.label
                                           : "Điểm mặc định"}
                                       </span>
                                       <strong className="assessment-slider-score">
@@ -829,7 +819,7 @@ export default function AssessmentPage({ dirtyRef } = {}) {
                     <p>
                       Công bố sẽ cập nhật hồ sơ kỹ năng khi đáp ứng điều kiện
                       nghiệp vụ, lưu lịch sử và kiểm tra lại vé tương lai theo
-                      Band. Phiếu đã công bố không sửa trực tiếp; điều chỉnh cần
+                      trình độ. Phiếu đã công bố không sửa trực tiếp; điều chỉnh cần
                       Manager review.
                     </p>
                     <label className="assessment-confirm">
@@ -847,13 +837,12 @@ export default function AssessmentPage({ dirtyRef } = {}) {
             )}
 
             <p>
-              Kết quả đã lưu: {form.totalScore ?? "Chưa đủ quan sát"}{" "}
-              {form.bandResult && `· ${form.bandResult}`}
+              Kết quả đã lưu: {form.totalScore == null ? "Chưa đủ quan sát" : formatSkillScore(form.totalScore)}{" "}
+              {form.bandResult && `· ${skillTitle(form.bandResult)}`}
             </p>
             {published && (
               <p role="status">
-                Điểm chính thức trên hồ sơ: {form.currentScore} ·{" "}
-                {form.currentBand} · Rated
+                Điểm chính thức trên hồ sơ: {formatSkillScore(form.currentScore)} · {skillTitle(form.currentBand)}
               </p>
             )}
             {!published && (

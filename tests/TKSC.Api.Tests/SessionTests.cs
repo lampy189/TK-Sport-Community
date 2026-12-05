@@ -134,7 +134,7 @@ public sealed class SessionTests
 
         var s2 = sessions.First(x => x.GetProperty("id").GetInt64() == 2);
         Assert.False(s2.GetProperty("isEligibleSuggestion").GetBoolean());
-        Assert.Equal("lệch band kỹ năng", s2.GetProperty("ineligibilityReason").GetString());
+        Assert.Null(s2.GetProperty("ineligibilityReason").GetString());
     }
 
     [Fact]
@@ -207,29 +207,25 @@ public sealed class SessionTests
     }
 
     [Fact]
-    public async Task Register_SkillIneligible_NoProfile_Returns400_SKILL_INELIGIBLE()
+    public async Task Register_WithoutASportProfile_Returns200()
     {
         await using var app = new SessionApp();
         var player = new Account(1, "player@example.test", "Test Player", "Player", "Active", "sub-1", false);
         app.AccountStore.Accounts[player.Email] = player;
         app.AccountStore.AccountsById[player.Id] = player;
 
-        // Session requires Badminton B1, but player has no Badminton profile
+        // Session recommends B1 and player has no Badminton profile
         app.SessionStore.Sessions.Add(CreateTestSession(1, "Badminton", "B1", 8, 0, sportId: 1));
 
         using var client = app.Client();
         await DevLogin(client, player.Email);
 
         var response = await PostWithCsrf(client, "/api/sessions/1/register");
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-
-        var error = await response.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.Equal("SKILL_INELIGIBLE", error.GetProperty("code").GetString());
-        Assert.Equal("chưa có hồ sơ môn này", error.GetProperty("reason").GetString());
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
     [Fact]
-    public async Task Register_SkillIneligible_PendingSurvey_Returns400_SKILL_INELIGIBLE()
+    public async Task Register_WithAPendingSurvey_Returns200()
     {
         await using var app = new SessionApp();
         var player = new Account(1, "player@example.test", "Test Player", "Player", "Active", "sub-1", false);
@@ -244,22 +240,18 @@ public sealed class SessionTests
         await DevLogin(client, player.Email);
 
         var response = await PostWithCsrf(client, "/api/sessions/1/register");
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-
-        var error = await response.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.Equal("SKILL_INELIGIBLE", error.GetProperty("code").GetString());
-        Assert.Equal("chưa làm survey", error.GetProperty("reason").GetString());
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
     [Fact]
-    public async Task Register_SkillIneligible_BandMismatch_Returns400_SKILL_INELIGIBLE()
+    public async Task Register_WithADifferentSuggestedLevel_Returns200()
     {
         await using var app = new SessionApp();
         var player = new Account(1, "player@example.test", "Test Player", "Player", "Active", "sub-1", false);
         app.AccountStore.Accounts[player.Email] = player;
         app.AccountStore.AccountsById[player.Id] = player;
 
-        // Session requires B2, player is B1
+        // Session recommends B2 and player is B1
         app.SessionStore.Sessions.Add(CreateTestSession(1, "Badminton", "B2", 8, 0, sportId: 1));
         app.SessionStore.Profiles[(player.Id, 1)] = new PlayerSportProfileInfo(player.Id, 1, "B1", 70, "Rated");
 
@@ -267,15 +259,32 @@ public sealed class SessionTests
         await DevLogin(client, player.Email);
 
         var response = await PostWithCsrf(client, "/api/sessions/1/register");
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-
-        var error = await response.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.Equal("SKILL_INELIGIBLE", error.GetProperty("code").GetString());
-        Assert.Equal("lệch band kỹ năng", error.GetProperty("reason").GetString());
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
     [Fact]
-    public async Task Register_SkillEligible_WithApprovedException_OverridesBandMismatch()
+    public async Task Register_BindsRequestedQuantityAndReturnsTheOrderTotal()
+    {
+        await using var app = new SessionApp();
+        var player = new Account(1, "player@example.test", "Test Player", "Player", "Active", "sub-1", false);
+        app.AccountStore.Accounts[player.Email] = player;
+        app.AccountStore.AccountsById[player.Id] = player;
+        var session = CreateTestSession(1, "Badminton", "B5", 8, 0);
+        app.SessionStore.Sessions.Add(session);
+        using var client = app.Client();
+        await DevLogin(client, player.Email);
+
+        var invalid = await PostWithCsrf(client, "/api/sessions/1/register", new { quantity = 0 });
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+        var response = await PostWithCsrf(client, "/api/sessions/1/register", new { quantity = 4 });
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var order = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(4, order.GetProperty("quantity").GetInt32());
+        Assert.Equal(4 * session.PriceVnd, order.GetProperty("amountVnd").GetInt32());
+    }
+
+    [Fact]
+    public async Task Register_WithAnExistingException_Returns200()
     {
         await using var app = new SessionApp();
         var player = new Account(1, "player@example.test", "Test Player", "Player", "Active", "sub-1", false);
@@ -443,10 +452,12 @@ public sealed class SessionTests
         res.EnsureSuccessStatusCode();
     }
 
-    private static async Task<HttpResponseMessage> PostWithCsrf(HttpClient client, string path)
+    private static async Task<HttpResponseMessage> PostWithCsrf(HttpClient client, string path, object? body = null)
     {
         var token = await client.GetFromJsonAsync<JsonElement>("/api/auth/csrf");
         using var request = new HttpRequestMessage(HttpMethod.Post, path);
+        if (body is not null)
+            request.Content = JsonContent.Create(body);
         request.Headers.Add("X-CSRF-TOKEN", token.GetProperty("token").GetString());
         return await client.SendAsync(request);
     }
@@ -582,12 +593,12 @@ internal sealed class FakeSessionStore : ISessionStore
                 }
                 else
                 {
-                    result.Add(s with { IsEligibleSuggestion = false, IneligibilityReason = "lệch band kỹ năng" });
+                    result.Add(s with { IsEligibleSuggestion = false });
                 }
             }
             else
             {
-                result.Add(s with { IsEligibleSuggestion = false, IneligibilityReason = "chưa có hồ sơ môn này" });
+                result.Add(s with { IsEligibleSuggestion = false });
             }
         }
 
@@ -605,33 +616,16 @@ internal sealed class FakeSessionStore : ISessionStore
         return Task.FromResult<SessionDetails?>(new SessionDetails(session, parts));
     }
 
-    public Task<RegisterSessionResult> RegisterSessionAsync(long userId, long sessionId, CancellationToken cancellationToken)
+    public Task<RegisterSessionResult> RegisterSessionAsync(long userId, long sessionId, CancellationToken cancellationToken) =>
+        RegisterSessionAsync(userId, sessionId, 1, cancellationToken);
+
+    public Task<RegisterSessionResult> RegisterSessionAsync(long userId, long sessionId, int quantity, CancellationToken cancellationToken)
     {
+        if (quantity is < 1 or > 8)
+            return Task.FromResult(new RegisterSessionResult(false, "INVALID_QUANTITY", "Số lượng vé không hợp lệ."));
         var session = Sessions.FirstOrDefault(s => s.Id == sessionId);
         if (session == null)
             return Task.FromResult(new RegisterSessionResult(false, "SESSION_NOT_FOUND", "Buổi chơi không tồn tại."));
-
-        // Bước A: Check Sport-Specific Skill Eligibility
-        bool hasException = ApprovedExceptions.Contains((sessionId, userId));
-        if (!hasException && !session.IsHourlyCourt && !string.IsNullOrWhiteSpace(session.Band))
-        {
-            if (!Profiles.TryGetValue((userId, session.SportId), out var profile))
-            {
-                return Task.FromResult(new RegisterSessionResult(false, "SKILL_INELIGIBLE", "Người chơi chưa có hồ sơ kỹ năng cho môn này.", "chưa có hồ sơ môn này"));
-            }
-
-            if (string.IsNullOrWhiteSpace(profile.CurrentBand) || profile.CurrentScore == null ||
-                string.Equals(profile.RatingStatus, "PendingSurvey", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(profile.RatingStatus, "Unrated", StringComparison.OrdinalIgnoreCase))
-            {
-                return Task.FromResult(new RegisterSessionResult(false, "SKILL_INELIGIBLE", "Người chơi chưa làm khảo sát kỹ năng.", "chưa làm survey"));
-            }
-
-            if (!string.Equals(profile.CurrentBand.Trim(), session.Band.Trim(), StringComparison.OrdinalIgnoreCase))
-            {
-                return Task.FromResult(new RegisterSessionResult(false, "SKILL_INELIGIBLE", $"Band kỹ năng ({profile.CurrentBand}) không khớp với yêu cầu của buổi chơi ({session.Band}).", "lệch band kỹ năng"));
-            }
-        }
 
         if (RegisteredTickets.Contains((sessionId, userId)))
         {
@@ -639,7 +633,7 @@ internal sealed class FakeSessionStore : ISessionStore
         }
 
         // Bước B: Check Available Slots
-        if (session.OccupiedPlaces >= session.Capacity)
+        if (quantity > session.Capacity - session.OccupiedPlaces)
         {
             return Task.FromResult(new RegisterSessionResult(false, "SESSION_FULL", "Buổi chơi đã đủ người."));
         }
@@ -662,7 +656,7 @@ internal sealed class FakeSessionStore : ISessionStore
             OrderCode: orderCode,
             TicketId: ticketId,
             TicketCode: ticketCode,
-            AmountVnd: session.PriceVnd,
+            AmountVnd: session.PriceVnd * quantity,
             ExpiresAt: expiresAt
         ));
     }

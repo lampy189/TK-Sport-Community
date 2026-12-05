@@ -102,11 +102,8 @@ public sealed class ZaloBookingService(SqlZaloStore store, IZaloIntentInterprete
         state.QuoteExpiresAt=null;
         if(string.IsNullOrWhiteSpace(state.Name)) return new("Bạn cho tôi tên người tham gia nhé. Thông tin đặt vé sẽ được lưu để sân kiểm tra khi đến chơi.");
         if(state.Score is null) return new($"Bạn tự chấm trình độ {state.Selected!.SportName} bao nhiêu trên thang 0–100? 0–19: B1; 20–39: B2; 40–59: B3; 60–79: B4; 80–100: B5. Đây là mức tự khai, chưa được trọng tài đánh giá.");
-        if(!string.IsNullOrWhiteSpace(state.Selected!.Band) && !state.Selected.IsHourlyCourt
-            && !state.Selected.Band.Equals(SqlZaloStore.Band(state.Score.Value),StringComparison.OrdinalIgnoreCase))
-            return new($"Mức tự khai thuộc {SqlZaloStore.Band(state.Score.Value)}, vé này yêu cầu {state.Selected.Band}. Bạn muốn tìm vé phù hợp hơn hay nhờ nhân viên hỗ trợ?");
         state.QuoteExpiresAt=clock.GetUtcNow().AddMinutes(5);
-        return new($"Xác nhận 1 vé: {Describe(state.Selected)}. Người chơi: {state.Name}; tự khai {state.Score}/100. Báo giá có hiệu lực 5 phút. Sau khi giữ chỗ, thanh toán trong tối đa 15 phút và trước giờ chơi. Bạn đồng ý đăng ký không?");
+        return new($"Xác nhận 1 vé: {Describe(state.Selected!)}. Người chơi: {state.Name}; tự khai {state.Score}/100. Báo giá có hiệu lực 5 phút. Sau khi giữ chỗ, thanh toán trong tối đa 15 phút và trước giờ chơi. Bạn đồng ý đăng ký không?");
     }
     public bool Available(SessionSummary s) => s.AvailableSlots>0 && s.PriceVnd>0
         && s.Status.ToLowerInvariant() is ("open" or "published")

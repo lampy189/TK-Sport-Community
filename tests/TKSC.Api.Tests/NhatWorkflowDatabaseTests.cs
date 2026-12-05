@@ -194,15 +194,12 @@ public sealed class NhatWorkflowDatabaseTests
     [WorkflowDatabaseFact]
     public async Task InvitationDoesNotHoldUntilConsentAndUsesTheInviteeAsPayerIdempotently()
     {
-        var f=new Fixture(); await f.Init(); var session=await f.Session();
+        var f=new Fixture(); await f.Init(); var session=await f.Session(band: "4");
         var repo=f.Invitations();
         await f.SetInvitationSkillProfiles();
         var service = new InvitationService(repo, f.Sessions());
-        Assert.Equal(OperationOutcome.Invalid, (await service.SendAsync(f.Inviter, session, new(f.PlayerA, "inviter"), default)).Outcome);
+        Assert.Equal(OperationOutcome.Invalid, (await service.SendAsync(f.Inviter, session, new(f.PlayerA, "other"), default)).Outcome);
         var invitation=Id(await repo.SendAsync(f.Inviter,session,new(f.PlayerA),default));
-        await f.Sql("UPDATE dbo.invitations SET payer_user_id=@payer WHERE id=@id; SELECT 1;", ("@payer",f.Inviter), ("@id",invitation));
-        Assert.Equal("INVITATION_PAYMENT_UNAVAILABLE", (await f.Sessions().AcceptInvitationAsync(f.A, invitation, default)).ErrorCode);
-        await f.Sql("UPDATE dbo.invitations SET payer_user_id=@payer WHERE id=@id; SELECT 1;", ("@payer",f.A), ("@id",invitation));
         Assert.Equal(0,await f.Sql("SELECT COUNT(*) FROM dbo.tickets WHERE session_id=@s",("@s",session)));
         Assert.Equal(invitation,Id(await repo.SendAsync(f.Inviter,session,new(f.PlayerA),default)));
         Assert.Empty(await repo.ListAsync(f.Owner,default));
@@ -219,6 +216,38 @@ public sealed class NhatWorkflowDatabaseTests
         Assert.False((await f.Sessions().AcceptInvitationAsync(f.B,second,default)).Success);
         Assert.Equal(1,await f.Sql("SELECT COUNT(*) FROM dbo.tickets WHERE session_id=@s",("@s",session)));
     }
+    [WorkflowDatabaseFact]
+    public async Task IntermediateSessionAllowsAdjacentLevelsAndBlocksHigherLevels()
+    {
+        var f = new Fixture();
+        await f.Init();
+        var session = await f.Session(band: "4");
+        var sessions = f.Sessions();
+        var invitations = f.Invitations();
+        await f.SetInvitationSkillProfiles();
+        var invitation = Id(await invitations.SendAsync(f.Inviter, session, new(f.PlayerA, "inviter"), default));
+
+        Task<long> SetScore(int score) => f.Sql("""
+            UPDATE dbo.player_sport_profiles SET current_score=@score WHERE player_id=@player;
+            SELECT 1;
+            """, ("@score", score), ("@player", f.PlayerA));
+
+        foreach (var score in new[] { 60, 100 })
+        {
+            await SetScore(score);
+            Assert.Equal("SKILL_INELIGIBLE", (await sessions.RegisterSessionAsync(f.A, session, 4, default)).ErrorCode);
+            Assert.Equal("SKILL_INELIGIBLE", (await sessions.AcceptInvitationAsync(f.A, invitation, default)).ErrorCode);
+            Assert.NotNull((await sessions.GetSessionByIdAsync(session, f.A, default))!.Summary.IneligibilityReason);
+        }
+        foreach (var score in new[] { 0, 19, 20, 39, 40, 59 })
+        {
+            await SetScore(score);
+            Assert.Null((await sessions.GetSessionByIdAsync(session, f.A, default))!.Summary.IneligibilityReason);
+            Assert.Contains(session, await invitations.EligibleSessionIdsAsync(f.Inviter, f.PlayerA, default));
+        }
+        Assert.True((await sessions.AcceptInvitationAsync(f.A, invitation, default)).Success);
+    }
+
     [WorkflowDatabaseFact]
     public async Task LastSeatCreatesOnlyOnePayableOrderAndReturnsToSaleAfterExpiry()
     {
@@ -270,6 +299,140 @@ public sealed class NhatWorkflowDatabaseTests
     }
 
     [WorkflowDatabaseFact]
+    public async Task InviterCanPayForAnAcceptedInvitationAndTheInviteeReceivesTheTicket()
+    {
+        var f = new Fixture();
+        await f.Init();
+        await f.SetInvitationSkillProfiles();
+        var session = await f.Session(band: "4");
+        var invitations = f.Invitations();
+        var service = new InvitationService(invitations, f.Sessions());
+        var invitation = Id(await service.SendAsync(f.Inviter, session, new(f.PlayerA, "inviter"), default));
+        Assert.Equal(0, await f.Sql("SELECT COUNT(*) FROM dbo.tickets WHERE session_id=@session", ("@session", session)));
+        Assert.False((await f.Sessions().AcceptInvitationAsync(f.Inviter, invitation, default)).Success);
+
+        var hold = await f.Sessions().AcceptInvitationAsync(f.A, invitation, default);
+        Assert.True(hold.Success, hold.Message);
+        Assert.Equal(hold.OrderId, (await f.Sessions().AcceptInvitationAsync(f.A, invitation, default)).OrderId);
+        var pending = Assert.Single(await invitations.ListAsync(f.Inviter, default));
+        Assert.Equal(f.Inviter, pending.PayerUserId);
+        Assert.Equal(f.A, pending.InviteeUserId);
+        Assert.Equal(hold.OrderId, pending.OrderId);
+
+        var options = new DbContextOptionsBuilder<TKSC.Infrastructure.Persistence.Contexts.Sep490Context>().UseSqlServer(f.Connection).Options;
+        await using var db = new TKSC.Infrastructure.Persistence.Contexts.Sep490Context(options);
+        var repo = new TKSC.Infrastructure.Persistence.Repositories.PaymentRepository(db);
+        var payment = new TKSC.Application.Services.PaymentService(repo, new PaidTestGateway(), TimeProvider.System);
+        var orderId = hold.OrderId!.Value;
+        Assert.Equal(404, (await Assert.ThrowsAsync<PaymentException>(() => payment.ProcessAsync(orderId, f.A))).StatusCode);
+        await payment.ProcessAsync(orderId, f.Inviter);
+        await payment.HandleWebhookAsync("fixture");
+        var ticket = Assert.Single(await repo.GetTicketsAsync(f.A));
+        Assert.Equal(f.PlayerA, ticket.PlayerId);
+        Assert.Equal(hold.TicketId, ticket.Id);
+        Assert.False(ticket.CanManage);
+        Assert.True(ticket.Valid);
+    }
+
+    [WorkflowDatabaseFact]
+    public async Task FourPaidGroupSeatsUseOneQrAndEachConfirmationCanBeRetried()
+    {
+        var f = new Fixture();
+        await f.Init();
+        var session = await f.Session(capacity: 4);
+        var sessions = f.Sessions();
+        var hold = await sessions.RegisterSessionAsync(f.A, session, 4, default);
+        Assert.True(hold.Success, hold.Message);
+        Assert.Equal(400000, hold.AmountVnd);
+        Assert.Equal("SESSION_FULL", (await sessions.RegisterSessionAsync(f.B, session, 1, default)).ErrorCode);
+        Assert.Equal(4, await f.Sql("SELECT COUNT(*) FROM dbo.tickets WHERE order_id=@order", ("@order", hold.OrderId)));
+
+        var options = new DbContextOptionsBuilder<TKSC.Infrastructure.Persistence.Contexts.Sep490Context>().UseSqlServer(f.Connection).Options;
+        await using var db = new TKSC.Infrastructure.Persistence.Contexts.Sep490Context(options);
+        var repo = new TKSC.Infrastructure.Persistence.Repositories.PaymentRepository(db);
+        var payment = new TKSC.Application.Services.PaymentService(repo, new PaidTestGateway(), TimeProvider.System);
+        await payment.ProcessAsync(hold.OrderId!.Value, f.A);
+        await payment.HandleWebhookAsync("fixture");
+        var tickets = await repo.GetTicketsAsync(f.A);
+        Assert.Equal(4, tickets.Count);
+        Assert.All(tickets, ticket => { Assert.True(ticket.Valid); Assert.Equal(hold.TicketCode, ticket.GroupCode); });
+        Assert.Equal(4, tickets.Select(ticket => ticket.TicketCode).Distinct().Count());
+        var playerView = await sessions.GetSessionByIdAsync(session, f.B, default);
+        Assert.Equal(3, playerView!.PublicParticipants.Count(p => p.FullName == "Khách đi cùng"));
+
+        var clock = new ReminderClock { Now = new DateTimeOffset(2098, 10, 11, 16, 30, 0, TimeSpan.FromHours(7)) };
+        await f.Sql("UPDATE dbo.sessions SET session_date='2098-10-11' WHERE id=@session; SELECT 1;", ("@session", session));
+        var checkIn = new TKSC.Application.Services.TicketCheckInService(repo, clock);
+        for (var remaining = 4; remaining > 0; remaining--)
+        {
+            var scan = await checkIn.ExecuteAsync(hold.TicketCode, f.Manager, true, false, session);
+            Assert.False(scan.CheckedIn);
+            Assert.Equal(remaining, scan.RemainingAdmissions);
+            // A guest can enter before the buyer. Replaying that confirmation never uses the next seat.
+            var selected = remaining == 4 ? scan.GroupSeats![1].TicketId : scan.TicketId;
+            var admitted = await checkIn.ExecuteAsync(hold.TicketCode, f.Manager, true, true, session, selected);
+            Assert.True(admitted.CheckedIn);
+            Assert.Equal(remaining - 1, admitted.RemainingAdmissions);
+            var retry = await checkIn.ExecuteAsync(hold.TicketCode, f.Manager, true, true, session, selected);
+            Assert.Equal(selected, retry.TicketId);
+            Assert.Equal(admitted.RemainingAdmissions, retry.RemainingAdmissions);
+        }
+        Assert.Equal(409, (await Assert.ThrowsAsync<PaymentException>(() => checkIn.ExecuteAsync(hold.TicketCode, f.Manager, true, false, session))).StatusCode);
+        Assert.Equal(4, await f.Sql("SELECT COUNT(*) FROM dbo.tickets WHERE order_id=@order AND status='checkedin'", ("@order", hold.OrderId)));
+        var roster = await repo.GetSessionRosterAsync(session, f.Manager);
+        Assert.Equal(3, roster!.Count(p => p.GroupGuest));
+        Assert.All(roster!, p => Assert.True(p.CheckedIn));
+    }
+
+    [WorkflowDatabaseFact]
+    public async Task LateEntryGroupHoldsAndPaysForEachSeatWithItsOwnExpiry()
+    {
+        var f = new Fixture();
+        await f.Init();
+        var session = await f.Session(capacity: 3, band: "B2");
+        await f.Sql("""
+            UPDATE dbo.time_slots SET start_time='00:00',end_time='23:59:59' WHERE id=@slot;
+            UPDATE dbo.sessions SET session_date=CONVERT(date,SWITCHOFFSET(SYSDATETIMEOFFSET(),'+07:00')) WHERE id=@session;
+            SELECT 1;
+            """, ("@slot", f.Slot), ("@session", session));
+        var offers = new SqlLateEntryStore(f.Config, TimeProvider.System, new Scope("Player", f.Venue));
+        var sessions = f.Sessions();
+        var offer = Assert.Single(await offers.List(f.Venue, session, false, default));
+        await f.Sql("""
+            INSERT dbo.player_sport_profiles(player_id,sport_id,current_score,current_band,rating_status)
+            VALUES(@player,@sport,60,'B4','Rated');
+            SELECT 1;
+            """, ("@player", f.PlayerA), ("@sport", f.Sport));
+        Assert.Equal("SKILL_INELIGIBLE", (await sessions.RegisterLateEntryAsync(f.A, session, offer.Revision, 3, default)).ErrorCode);
+        await f.Sql("UPDATE dbo.player_sport_profiles SET current_score=59,current_band='B3' WHERE player_id=@player; SELECT 1;",
+            ("@player", f.PlayerA));
+        var hold = await sessions.RegisterLateEntryAsync(f.A, session, offer.Revision, 3, default);
+        if (hold.ErrorCode == "LATE_ENTRY_CHANGED")
+        {
+            offer = Assert.Single(await offers.List(f.Venue, session, false, default));
+            hold = await sessions.RegisterLateEntryAsync(f.A, session, offer.Revision, 3, default);
+        }
+        Assert.True(hold.Success, hold.Message);
+        Assert.Equal(3 * offer.PriceVnd, hold.AmountVnd);
+        Assert.Equal(3, await f.Sql("""
+            SELECT COUNT(*) FROM dbo.late_entry_tickets lt JOIN dbo.tickets t ON t.id=lt.ticket_id WHERE t.order_id=@order
+            """, ("@order", hold.OrderId)));
+        Assert.Equal(hold.OrderId, (await sessions.RegisterLateEntryAsync(f.A, session, offer.Revision, 3, default)).OrderId);
+
+        var options = new DbContextOptionsBuilder<TKSC.Infrastructure.Persistence.Contexts.Sep490Context>().UseSqlServer(f.Connection).Options;
+        await using var db = new TKSC.Infrastructure.Persistence.Contexts.Sep490Context(options);
+        var repo = new TKSC.Infrastructure.Persistence.Repositories.PaymentRepository(db);
+        var payment = new TKSC.Application.Services.PaymentService(repo, new PaidTestGateway(), TimeProvider.System);
+        await payment.ProcessAsync(hold.OrderId!.Value, f.A);
+        await payment.HandleWebhookAsync("fixture");
+        var checkIn = new TKSC.Application.Services.TicketCheckInService(repo, TimeProvider.System);
+        var scan = await checkIn.ExecuteAsync(hold.TicketCode, f.Manager, true, false, session);
+        Assert.Equal(3, scan.RemainingAdmissions);
+        Assert.Equal(2, (await checkIn.ExecuteAsync(hold.TicketCode, f.Manager, true, true, session, scan.GroupSeats![1].TicketId)).RemainingAdmissions);
+        Assert.All(await repo.GetTicketsAsync(f.A), t => { Assert.Equal("remaining", t.TicketKind); Assert.Equal(offer.EndsAt, t.ValidUntil); });
+    }
+
+    [WorkflowDatabaseFact]
     public async Task FirstHoldCanPayWhileAnotherPlayerAttemptsTheLastSeat()
     {
         var f = new Fixture();
@@ -309,14 +472,12 @@ public sealed class NhatWorkflowDatabaseTests
         Assert.Equal(1,await f.Sql("SELECT COUNT(*) FROM dbo.tickets WHERE session_id=@s",("@s",session)));
     }
     [WorkflowDatabaseFact]
-    public async Task AcceptanceRechecksChangedSkillExpiryAndOverlappingBookings()
+    public async Task AcceptanceRechecksExpiryAndOverlappingBookings()
     {
         var f=new Fixture(); await f.Init();var session=await f.Session(8,"B2");var repo=f.Invitations();
         await f.Sql("INSERT dbo.player_sport_profiles(player_id,sport_id,current_score,current_band,rating_status) VALUES(@p,@s,30,'B2','Provisional'); SELECT 1",("@p",f.PlayerA),("@s",f.Sport));
         var id=Id(await repo.SendAsync(f.Inviter,session,new(f.PlayerA),default));
-        await f.Sql("UPDATE dbo.player_sport_profiles SET current_band='B3',current_score=50 WHERE player_id=@p; SELECT 1",("@p",f.PlayerA));
-        Assert.False((await f.Sessions().AcceptInvitationAsync(f.A,id,default)).Success);
-        await f.Sql("UPDATE dbo.player_sport_profiles SET current_band='B2',current_score=30 WHERE player_id=@p; UPDATE dbo.invitations SET expires_at=DATEADD(minute,-1,SYSDATETIMEOFFSET()) WHERE id=@id; SELECT 1",("@p",f.PlayerA),("@id",id));
+        await f.Sql("UPDATE dbo.invitations SET expires_at=DATEADD(minute,-1,SYSDATETIMEOFFSET()) WHERE id=@id; SELECT 1",("@id",id));
         Assert.Equal("INVITATION_EXPIRED",(await f.Sessions().AcceptInvitationAsync(f.A,id,default)).ErrorCode);
         f.Court=await f.Sql("INSERT dbo.courts(name,venue_id,sport_id,is_active) VALUES('Overlapping court',@venue,@sport,1); SELECT CONVERT(bigint,SCOPE_IDENTITY());",("@venue",f.Venue),("@sport",f.Sport));
         var other=await f.Session();
