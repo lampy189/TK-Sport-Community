@@ -1,3 +1,4 @@
+import { bookingSkillLevel, skillLevels } from "../../config/skillScale";
 import { displayDate, sportLabel, matchesText } from '../../components/ui/managerUiState';
 import PaginatedList from '../../components/ui/PaginatedList';
 import { useEffect, useMemo, useState } from 'react';
@@ -144,7 +145,9 @@ export default function SessionManagementPage() {
             <label>Khung giờ<select required value={validSlot ? form.timeSlotId : ''} onChange={event => setForm(current => ({ ...current, timeSlotId: event.target.value }))} disabled={busy}><option value="">Chọn giờ</option>{availableSlots.map(slot => <option key={slot.id} value={slot.id}>{slot.label}</option>)}</select></label>
             <label>Sức chứa<input type="number" min="1" max="8" required value={form.capacity} onChange={event => setForm(current => ({ ...current, capacity: event.target.value }))} disabled={busy || (occupied > 0 && Number(form.capacity) < occupied)} /></label>
             <label>Giá vé (VND)<input type="number" min="0" step="1000" required value={form.priceVnd} onChange={event => setForm(current => ({ ...current, priceVnd: event.target.value }))} disabled={busy || occupied > 0} /></label>
-            <label>Điều kiện trình độ<select value={form.band} onChange={event => setForm(current => ({ ...current, band: event.target.value }))} disabled={busy || occupied > 0}><option value="">Không giới hạn</option>{['B1', 'B2', 'B3', 'B4', 'B5', 'P1', 'P2', 'P3', 'P4', 'P5'].map(band => <option key={band} value={band}>{band}</option>)}</select></label>
+            <label>Trình độ buổi chơi<select value={form.band} onChange={event => setForm(current => ({ ...current, band: event.target.value }))} disabled={busy || occupied > 0}><option value="">Mọi trình độ</option>{form.band && !bookingSkillLevel(form.band) && <option value={form.band}>{form.band}</option>}{skillLevels.map(level => (
+              <option key={level.code} value={bookingSkillLevel(form.band) === level ? form.band : level.code}>{level.title} · {level.range} điểm</option>
+            ))}</select></label>
           </div>
           {occupied > 0 && <p className="manager-session-lock">Buổi có {occupied} vé đang giữ hoặc đã xác nhận. Môn, sân, giờ, giá và trình độ được khóa.</p>}
           <fieldset className="manager-session-people" disabled={busy}>

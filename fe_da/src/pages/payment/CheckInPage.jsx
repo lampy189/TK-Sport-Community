@@ -1,3 +1,4 @@
+import { skillTitle } from "../../config/skillScale";
 import { ManagerList } from '../../components/ui/ManagerUI';
 import { displayDate, sportLabel } from '../../components/ui/managerUiState';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -180,7 +181,7 @@ export default function CheckInPage({ managerOnly = false }) {
     setBusy(true);
     setError('');
     try {
-      setTicket(await paymentClient.checkIn(ticket.ticketCode, selectedSessionId));
+      setTicket(await paymentClient.checkIn(ticket.ticketCode, selectedSessionId, ticket.ticketId));
       setRoster(await paymentClient.getSessionRoster(selectedSessionId));
     } catch (e) {
       setTicket(null);
@@ -252,7 +253,7 @@ export default function CheckInPage({ managerOnly = false }) {
         </div>
         {loadingRoster ? <p role="status">Đang tải danh sách người chơi…</p> : roster.length === 0 ? <p>Chưa có vé hợp lệ trong buổi này.</p> : <div className="checkin-roster-list">
           {<ManagerList items={roster}>{player => <div className="checkin-roster-row" key={player.ticketId}>
-            <div><strong>{player.fullName}</strong><span>{player.currentBand || 'Chưa có trình độ'}{player.isProvisional ? ' · Chưa xác nhận' : ''}</span></div>
+            <div><strong>{player.fullName}</strong><span>{player.groupGuest ? 'Vé nhóm' : skillTitle(player.currentBand)}{!player.groupGuest && player.isProvisional ? ' · Chưa xác nhận' : ''}</span></div>
             <span className={`checkin-roster-status ${player.checkedIn ? 'is-checked' : ''}`}>{player.checkedIn ? 'Đã điểm danh' : 'Chưa điểm danh'}</span>
           </div>}</ManagerList>}
         </div>}
@@ -296,14 +297,24 @@ export default function CheckInPage({ managerOnly = false }) {
               <h4>Đang xử lý vé</h4><p>Vui lòng đợi trong giây lát.</p></div> : ticket ? <>
               <span className={`checkin-status ${ticket.checkedIn ? 'is-complete' : ''}`}><CircleCheck size={15} aria-hidden="true" />
                 {ticket.checkedIn ? 'Đã điểm danh' : 'Vé hợp lệ · Chưa điểm danh'}</span>
-              <h4 className="checkin-player">{ticket.holderName}</h4>
+              {ticket.groupSeats?.length > 1 ? <label className="checkin-player">Người vào sân{" "}
+                <select value={ticket.ticketId} onChange={event => {
+                  const seat = ticket.groupSeats.find(item => item.ticketId === Number(event.target.value));
+                  setTicket(current => ({ ...current, ...seat }));
+                  setVerified(false);
+                }}>
+                  {ticket.groupSeats.map(seat => <option key={seat.ticketId} value={seat.ticketId}>{seat.holderName}</option>)}
+                </select>
+              </label> : <h4 className="checkin-player">{ticket.holderName}</h4>}
               <dl className="checkin-details">
                 <div><dt><MapPin size={16} aria-hidden="true" />Sân chơi</dt><dd>{ticket.courtName}<span>{ticket.sportName}</span></dd></div>
                 <div><dt><CalendarDays size={16} aria-hidden="true" />Thời gian</dt><dd>{date}<span>{ticket.startTime?.slice(0, 5)} – {ticket.endTime?.slice(0, 5)}</span></dd></div>
                 <div><dt><Ticket size={16} aria-hidden="true" />Mã vé</dt><dd><code>{ticket.ticketCode}</code></dd></div>
               </dl>
+              {ticket.remainingAdmissions != null && <p>Vé nhóm · Còn {ticket.remainingAdmissions} lượt vào sân</p>}
               {ticket.checkedIn ? <div className="checkin-success"><CircleCheck size={20} aria-hidden="true" /><div><strong>Đã ghi nhận vào sân</strong>
-                <p>Vé này không cần điểm danh lại. Bạn có thể tiếp tục kiểm tra vé tiếp theo.</p></div></div> : <>
+                {ticket.remainingAdmissions > 0 && <button type="button" className="button button-secondary" onClick={() => inspect(ticket.ticketCode)}>Kiểm tra lượt tiếp theo</button>}
+              </div></div> : <>
                 <label className="checkin-confirm-label"><input type="checkbox" checked={verified} onChange={e => setVerified(e.target.checked)} />
                   <span>Tôi đã đối chiếu <strong>đúng người chơi và đúng sân</strong>.</span></label>
                 <button type="button" className="button button-primary checkin-confirm-button" disabled={!verified || busy} onClick={confirm}>

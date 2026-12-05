@@ -38,8 +38,8 @@ public sealed class SkillReviewService(ISkillReviewRepository repository, TimePr
         var profile = await repository.RequestExceptionPlayerSportProfilesAsync(ct, player, session);
         if (profile?.CurrentScore == null || string.IsNullOrWhiteSpace(profile.CurrentBand))
             throw Error(409, "Hoàn tất hồ sơ kỹ năng của môn này trước khi xin ngoại lệ.");
-        if (string.IsNullOrWhiteSpace(session.Band) || string.Equals(profile.CurrentBand, session.Band, StringComparison.OrdinalIgnoreCase))
-            throw Error(409, "Bạn đã phù hợp Band của buổi này, hãy đăng ký bình thường.");
+        if (SessionSkillRange.Allows(session.Band, profile.CurrentScore))
+            throw Error(409, "Trình độ của bạn phù hợp với buổi này, hãy đăng ký bình thường.");
         if (reason.Length > 255)
             throw Error(400, "Lý do xin ngoại lệ tối đa 255 ký tự.");
         var row = new SessionException

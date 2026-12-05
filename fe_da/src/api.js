@@ -217,9 +217,11 @@ export const api = {
     return res.json();
   },
 
-  async registerSession(sessionId) {
+  async registerSession(sessionId, quantity = 1) {
     const res = await request(`/api/sessions/${sessionId}/register`, {
-      method: 'POST'
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ quantity }),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {

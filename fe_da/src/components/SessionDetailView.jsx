@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { ArrowLeft, Users, UserPlus, ShieldCheck, Sparkles, CheckCircle2, Clock } from "lucide-react";
+import { ArrowLeft, Users, UserPlus, ShieldCheck, CheckCircle2, Clock } from "lucide-react";
 import StatePanel from "./ui/StatePanel";
 import SessionCourtPhoto from "./SessionCourtPhoto";
 import { PublicPlayerProfileModal } from "./PublicPlayerProfileModal";
@@ -8,6 +8,8 @@ import "../styles/sessions.css";
 import { api } from "../api";
 import { LateEntryPurchase } from '../pages/late-entry/LateEntrySales';
 import { ExceptionRequest } from "../pages/skill/SkillReviews";
+import { bookingSkillLevel, bookingSkillRange, skillTitle } from "../config/skillScale";
+
 function parseTimeToMinutes(rawTime) {
   if (!rawTime) return null;
   const clean = String(rawTime).trim().slice(0, 5);
@@ -69,6 +71,7 @@ export function SessionDetailView({
 
   // Registration state & feedback
   const [registering, setRegistering] = useState(false);
+  const [quantity, setQuantity] = useState(1);
   const [registrationFeedback, setRegistrationFeedback] = useState(null);
 
   // SWL 1 (UC-05 & UC-25c): Selected participant in "Cùng ra sân" to view Public Profile, Friend & Direct Chat
@@ -112,14 +115,14 @@ export function SessionDetailView({
     if (!user) {
       setRegistrationFeedback({
         type: "NEED_LOGIN",
-        message: "Bạn đang xem với tư cách Khách. Vui lòng đăng nhập tài khoản Player để hệ thống kiểm tra điều kiện trình độ và tạo đơn giữ chỗ tạm thời."
+        message: "Bạn đang xem với tư cách Khách. Vui lòng đăng nhập tài khoản Player để giữ chỗ và thanh toán vé."
       });
       return;
     }
     setRegistering(true);
     setRegistrationFeedback(null);
     try {
-      const result = await api.registerSession(sessionId);
+      const result = await api.registerSession(sessionId, Math.min(quantity, availableSlots, 8));
       // Branch C: Record Pending Registration Success
       setRegistrationFeedback({
         type: "SUCCESS_PENDING",
@@ -127,28 +130,12 @@ export function SessionDetailView({
       });
       loadSessionDetails();
     } catch (err) {
-      // Branch A: Skill Ineligible or Branch B: Session Full or Other
       if (err.code === "SKILL_INELIGIBLE") {
-        setRegistrationFeedback({
-          type: "SKILL_INELIGIBLE",
-          reason: err.reason,
-          message: err.message
-        });
+        setRegistrationFeedback({ type: "SKILL_INELIGIBLE", message: err.message });
+        loadSessionDetails(true);
       } else if (err.code === "SESSION_FULL") {
-        setRegistrationFeedback({
-          type: "SESSION_FULL",
-          message: err.message || "Buổi chơi đã đủ người."
-        });
-        if (details) {
-          setDetails({
-            ...details,
-            summary: {
-              ...details.summary,
-              availableSlots: 0,
-              isFull: true
-            }
-          });
-        }
+        setRegistrationFeedback({ type: "SESSION_FULL", message: err.message });
+        loadSessionDetails(true);
       } else if (err.code === "ALREADY_REGISTERED") {
         setRegistrationFeedback({
           type: "ALREADY_REGISTERED",
@@ -230,8 +217,9 @@ export function SessionDetailView({
     return new Date(y, m - 1, d, hh, mm, 0, 0).getTime() <= Date.now();
   })();
   const isSessionLocked = isFull || isPastStart;
+  const skillBlockReason = summary.ineligibilityReason;
+  const needsSurvey = skillBlockReason?.includes("khảo sát trình độ");
   const durationMins = getDurationMinutes(summary);
-  const isEligible = summary.isEligibleSuggestion;
   return <div className="session-detail">
       <button className="text-button detail-back" onClick={onBack}>
         <ArrowLeft size={16} /> Quay lại khám phá lịch sân
@@ -247,7 +235,7 @@ export function SessionDetailView({
           <span className="detail-user">/ {displayName}</span>
         </p>
       </header>
-      <LateEntryPurchase sessionId={sessionId} user={user} onLogin={onOpenLogin} onPayment={onPayment} />
+      <LateEntryPurchase sessionId={sessionId} user={user} onLogin={onOpenLogin} onPayment={onPayment} skillBlockReason={skillBlockReason} />
       <div className="session-detail-grid">
         <section className="detail-card">
           <SessionCourtPhoto session={summary} detail />
@@ -257,17 +245,6 @@ export function SessionDetailView({
             </h2>
             {<Users size={22} />}
           </div>
-
-          {<div className={`eligibility-note ${isEligible === false ? "is-warning" : ""}`}>
-              {isEligible === true ? <>
-                  <Sparkles size={17} /> Bạn phù hợp với buổi chơi này
-                </> : isEligible === false ? <>
-                  Chưa phù hợp trình độ:{" "}
-                  {summary.ineligibilityReason === "chưa làm survey" || summary.ineligibilityReason === "chưa có hồ sơ môn này" ? "Chưa hoàn tất khảo sát trình độ môn này" : summary.ineligibilityReason === "lệch band kỹ năng" ? `Chưa khớp yêu cầu Band ${summary.band} (Có thể xin ngoại lệ trình độ)` : summary.ineligibilityReason || "Lệch band kỹ năng"}
-                </> : <>
-                  <ShieldCheck size={17} /> Đăng nhập để xem đối chiếu trình độ
-                </>}
-            </div>}
 
           <div className="detail-facts">
             <div className="detail-fact">
@@ -291,7 +268,7 @@ export function SessionDetailView({
             <div className="detail-fact">
               <span>Loại vé &amp; Trình độ</span>
               <strong>
-                {summary.band ? `Lịch Social · Band ${summary.band}` : "Lịch Social · Tự do"}
+                {summary.band ? `Trình độ buổi · ${bookingSkillRange(summary.band)}` : "Mọi trình độ"}
               </strong>
             </div>
             <div className="detail-fact">
@@ -319,12 +296,12 @@ export function SessionDetailView({
             border: "1px solid #cbd5e1",
             background: "#ffffff",
             transition: "all 0.15s ease"
-          }} title={`Xem hồ sơ công khai, kết bạn & nhắn tin với ${p.fullName}`} onClick={() => p.playerId && setSelectedParticipantPlayerId(p.playerId)}>
+          }} title={p.playerId ? "Xem hồ sơ công khai" : undefined} disabled={!p.playerId} onClick={() => p.playerId && setSelectedParticipantPlayerId(p.playerId)}>
                   <span className="participant-avatar" aria-hidden="true">
                     {p.avatarUrl ? <img src={p.avatarUrl} alt={p.fullName} /> : p.fullName?.slice(0, 1)}
                   </span>
                   <span>{p.fullName}</span>
-                  {p.currentBand && <small>{p.currentBand}</small>}
+                  {p.currentBand && <small>{skillTitle(p.currentBand)}</small>}
                 </button>)}
             </div>}
           <div className="detail-reminder">
@@ -348,22 +325,33 @@ export function SessionDetailView({
             {isPastStart ? "Đã qua giờ bắt đầu" : isFull ? "Đã hết chỗ" : `Còn ${availableSlots}/${summary.capacity} chỗ`}
           </span>
           <p className="booking-note">
-            {isPastStart ? "Khung giờ này đã qua thời điểm bắt đầu và đã khóa đăng ký." : isFull ? "Khung giờ này đã đủ số lượng người đặt và đã khóa đăng ký." : "Hệ thống kiểm tra trình độ và chỗ trống trước khi giữ chỗ."}
+            {isPastStart ? "Khung giờ này đã qua thời điểm bắt đầu và đã khóa đăng ký." : isFull ? "Khung giờ này đã đủ số lượng người đặt và đã khóa đăng ký." : "Mỗi vé giữ một chỗ."}
           </p>
           {summary.priceVnd === 0 && <p role="status">Buổi miễn phí đang chờ quy trình xác nhận. Chưa mở đăng ký trực tuyến.</p>}
-          <button className="button button-primary booking-action" disabled={summary.priceVnd === 0 || registering || isSessionLocked || registrationFeedback?.type === "SUCCESS_PENDING"} onClick={handleRegister}>
+          {skillBlockReason && <p role="status">{skillBlockReason}</p>}
+          {!skillBlockReason && !isSessionLocked && summary.priceVnd > 0 && registrationFeedback?.type !== "SUCCESS_PENDING" && (
+            <label className="booking-note">Số vé{" "}
+              <select value={Math.min(quantity, availableSlots, 8)} onChange={event => setQuantity(Number(event.target.value))} disabled={registering}>
+                {Array.from({ length: Math.min(availableSlots, 8) }, (_, i) => i + 1).map(count => <option key={count} value={count}>{count} vé</option>)}
+              </select>
+              {" · "}{formatPrice(summary.priceVnd * Math.min(quantity, availableSlots, 8))}
+            </label>
+          )}
+          <button className="button button-primary booking-action" disabled={summary.priceVnd === 0 || registering || isSessionLocked || !!skillBlockReason || registrationFeedback?.type === "SUCCESS_PENDING"} onClick={handleRegister}>
             {registering ? "Đang xử lý…" : isPastStart ? "Đã khóa (Qua giờ bắt đầu)" : isFull ? "Đã khóa (Đủ chỗ)" : "Đăng ký buổi chơi"}
           </button>
           {registrationFeedback?.type === "SUCCESS_PENDING" && <button className="button button-accent booking-action" onClick={() => onPayment(registrationFeedback.data.orderId)}>
               Tiếp tục thanh toán qua payOS
             </button>}
-          <ExceptionRequest key={sessionId} sessionId={sessionId} user={user} onLogin={onOpenLogin} onUpdated={() => loadSessionDetails(true)} canRequest={!isSessionLocked && Boolean(summary.band) && (user ? isEligible === false && summary.ineligibilityReason === "lệch band kỹ năng" : true)} defaultOpen={registrationFeedback?.type === "SKILL_INELIGIBLE" && registrationFeedback?.reason === "lệch band kỹ năng"} />
-          {!isSessionLocked && Boolean(summary.band) && isEligible === false && (summary.ineligibilityReason === "chưa làm survey" || summary.ineligibilityReason === "chưa có hồ sơ môn này") && !registrationFeedback && onOpenSkills && <button type="button" className="button button-secondary booking-action" onClick={onOpenSkills}>
-                Mở hồ sơ kỹ năng &amp; làm khảo sát
-              </button>}
-          {!isSessionLocked && Boolean(summary.band) && isEligible === false && summary.ineligibilityReason === "lệch band kỹ năng" && <p className="booking-footnote">
-                Ngoại lệ chỉ áp dụng cho buổi chơi được duyệt.
-              </p>}
+          {!isSessionLocked && needsSurvey && onOpenSkills && (
+            <button type="button" className="button button-secondary booking-action" onClick={onOpenSkills}>
+              Mở hồ sơ kỹ năng &amp; làm khảo sát
+            </button>
+          )}
+          <ExceptionRequest key={sessionId} sessionId={sessionId} user={user} onLogin={onOpenLogin}
+            onUpdated={() => loadSessionDetails(true)}
+            canRequest={!isSessionLocked && Boolean(bookingSkillLevel(summary.band)) && (!user || Boolean(skillBlockReason && !needsSurvey))}
+            defaultOpen={registrationFeedback?.type === "SKILL_INELIGIBLE" && !needsSurvey} />
           {registrationFeedback && <div className="registration-feedback" role="status" aria-live="polite">
               {registrationFeedback.type === "NEED_LOGIN" && <div className="feedback-box">
                   <h3>Đăng nhập để tiếp tục</h3>
@@ -372,28 +360,15 @@ export function SessionDetailView({
                     Đăng nhập tài khoản Player
                   </button>
                 </div>}
-              {registrationFeedback.type === "SKILL_INELIGIBLE" && <div className="feedback-box feedback-error">
-                  <h3>Chưa đủ điều kiện trình độ</h3>
-                  <p>
-                    {registrationFeedback.reason === "chưa làm survey" ? "Bạn chưa làm bài khảo sát trình độ cho môn thể thao này. Vui lòng làm khảo sát trước khi đăng ký." : registrationFeedback.reason === "chưa có hồ sơ môn này" ? `Bạn chưa có hồ sơ trình độ cho môn ${summary.sportName === "Badminton" ? "Cầu lông" : "Pickleball"}.` : registrationFeedback.reason === "lệch band kỹ năng" ? `Trình độ hiện tại của bạn chưa khớp với yêu cầu Band ${summary.band} của buổi chơi.` : registrationFeedback.message}
-                  </p>
-                  {onOpenSkills && (registrationFeedback.reason === "chưa làm survey" || registrationFeedback.reason === "chưa có hồ sơ môn này") && <button type="button" className="button button-primary booking-action" onClick={onOpenSkills}>
-                        Mở hồ sơ kỹ năng &amp; làm khảo sát
-                      </button>}
-                  {registrationFeedback.reason === "lệch band kỹ năng" && <p style={{
-              marginTop: "6px"
-            }}>
-                      Nếu vẫn muốn tham gia buổi này, vui lòng điền lý do tại mục{" "}
-                      <strong>“Xin ngoại lệ trình độ”</strong> phía trên để Trọng
-                      tài hoặc Quản lý xem xét phê duyệt.
-                    </p>}
-                </div>}
+              {registrationFeedback.type === "SKILL_INELIGIBLE" && !skillBlockReason && (
+                <p className="feedback-box feedback-error">{registrationFeedback.message}</p>
+              )}
               {registrationFeedback.type === "SESSION_FULL" && <div className="feedback-box feedback-warning">
-                  <h3>Buổi chơi đã đầy chỗ</h3>
+                  <h3>Chỗ còn lại không đủ</h3>
                   <p>
                     {registrationFeedback.message || "Buổi chơi đã đủ số lượng người đăng ký."}
                   </p>
-                  <p>Quay lại khám phá để chọn buổi chơi khác còn chỗ.</p>
+
                 </div>}
               {registrationFeedback.type === "ALREADY_REGISTERED" && <div className="feedback-box">
                   <h3>Đã có thông tin đăng ký</h3>
@@ -405,7 +380,7 @@ export function SessionDetailView({
                 </div>}
               {registrationFeedback.type === "SUCCESS_PENDING" && <div className="feedback-box feedback-success">
                   <CheckCircle2 size={24} />
-                  <h3>Đã giữ chỗ cho bạn!</h3>
+                  <h3>Đã giữ {registrationFeedback.data.quantity ?? 1} chỗ</h3>
                   <p>Hoàn tất thanh toán trong thời hạn để xác nhận vé.</p>
                   <div className="reservation-timer">
                     <span>Thời gian còn lại</span>
