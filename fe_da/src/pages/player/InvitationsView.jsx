@@ -60,7 +60,7 @@ export default function InvitationsView({ user, onPayment, onSelectSession }) {
         {state === 'accepted' && <p>{paymentExpired ? 'Đã hết hạn giữ chỗ' : ({ pending: 'Chờ thanh toán', paid: 'Đã thanh toán', cancelled: 'Đã hủy', expired: 'Hết hạn thanh toán', review_required: 'Cần đối soát' }[String(item.paymentStatus).toLowerCase()] || item.paymentStatus)}{item.paymentDeadline && !paymentExpired && ` · hạn ${new Date(item.paymentDeadline).toLocaleString('vi-VN')}`}</p>}
         <div className="invite-actions">
           {received && state === 'pending' && <><button className="invite-primary" disabled={busy !== null} onClick={() => reply(item, true)}>{busy === item.id ? 'Đang xử lý…' : needsCenter ? 'Chuyển cơ sở để nhận lời' : 'Nhận lời và giữ chỗ'}</button><button disabled={busy !== null} onClick={() => reply(item, false)}>Từ chối</button></>}
-          {invitationPayable(item, userId, now) && <button onClick={() => onPayment(item.orderId)}>Thanh toán</button>}
+          {invitationPayable(item, userId, now) && <button onClick={() => onPayment(item.orderId)}>{item.payerUserId === item.inviterUserId ? "Thanh toán hộ" : "Thanh toán"}</button>}
           {!needsCenter && <button onClick={() => onSelectSession(item.sessionId)}>Xem buổi chơi</button>}
         </div>
       </article>;

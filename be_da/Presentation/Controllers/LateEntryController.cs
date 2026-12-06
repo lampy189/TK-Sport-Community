@@ -41,7 +41,7 @@ public sealed class LateEntryController(ILateEntryService store, ISessionService
                 return NotFound(new { code = "SESSION_NOT_FOUND" });
         }
 
-        var result = await sessions.RegisterLateEntryAsync(Actor(), id, input.ExpectedRevision, ct);
+        var result = await sessions.RegisterLateEntryAsync(Actor(), id, input.ExpectedRevision, input.Quantity, ct);
         return result.Success ? Ok(result) : Conflict(new { code = result.ErrorCode, message = result.Message });
     }
 

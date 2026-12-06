@@ -1,3 +1,4 @@
+import { formatSkillScore, skillTitle } from "../config/skillScale";
 import { useState, useEffect, useCallback } from 'react';
 import {
   UserPlus,
@@ -464,10 +465,10 @@ export function PublicPlayerProfileModal({
                       <div style={{ display: 'flex', alignItems: 'baseline', gap: '12px', marginTop: '4px' }}>
                         <div>
                           <div style={{ fontSize: '11px', color: '#708076', textTransform: 'uppercase', fontWeight: 700 }}>
-                            Mức Band
+                            Trình độ
                           </div>
                           <div style={{ fontSize: '21px', fontWeight: 800, color: '#14261c' }}>
-                            {data.currentBand && data.currentBand !== 'Unrated' ? `Band ${data.currentBand}` : 'Chưa xếp hạng'}
+                            {data.currentBand && data.currentBand !== 'Unrated' ? skillTitle(data.currentBand) : 'Chưa xếp hạng'}
                           </div>
                         </div>
                         <div style={{ marginLeft: 'auto', textAlign: 'right' }}>
@@ -475,7 +476,7 @@ export function PublicPlayerProfileModal({
                             Điểm kỹ năng
                           </div>
                           <div style={{ fontSize: '18px', fontWeight: 800, color: '#1b6f50' }}>
-                            {data.currentScore !== null && data.currentScore !== undefined ? `${data.currentScore}/100` : '--/100'}
+                            {formatSkillScore(data.currentScore)}
                           </div>
                         </div>
                       </div>
@@ -491,7 +492,7 @@ export function PublicPlayerProfileModal({
               {/* Public Rating History */}
               <div>
                 <h3 style={{ margin: '0 0 10px', fontSize: '14.5px', fontWeight: 700, color: '#14261c' }}>
-                  Lịch sử cập nhật Band & Điểm kỹ năng gần đây
+                  Lịch sử cập nhật trình độ và điểm kỹ năng gần đây
                 </h3>
                 {(!profile.recentRatingHistory || profile.recentRatingHistory.length === 0) ? (
                   <div style={{ padding: '14px', borderRadius: '10px', background: '#fafcfa', color: '#4d5d53', fontSize: '13px', border: '1px solid #e1e8e3' }}>
@@ -518,12 +519,12 @@ export function PublicPlayerProfileModal({
                         </div>
                         <div style={{ textAlign: 'right', fontWeight: 700, color: '#1b6f50' }}>
                           <div>
-                            {h.oldBand ? `${h.oldBand} → ` : ''}
-                            Band {h.newBand || '--'}
+                            {h.oldBand ? `${skillTitle(h.oldBand)} → ` : ''}
+                            {skillTitle(h.newBand)}
                           </div>
                           <div style={{ fontSize: '12px', color: '#4d5d53' }}>
-                            {h.oldScore !== null && h.oldScore !== undefined ? `${h.oldScore} → ` : ''}
-                            {h.newScore ?? '--'} điểm
+                            {h.oldScore !== null && h.oldScore !== undefined ? `${formatSkillScore(h.oldScore)} → ` : ''}
+                            {formatSkillScore(h.newScore)}
                           </div>
                         </div>
                       </div>

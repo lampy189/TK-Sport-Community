@@ -1,3 +1,4 @@
+import { skillLevels } from "../../config/skillScale";
 export const DIMENSION_ANCHORS = {
   // ================= BADMINTON (BM-CLB-V1 — Chuẩn BWF & CLB Đánh đôi) =================
   BM_SERVE_NET: {
@@ -958,8 +959,7 @@ export function getSliderTierInfo(val10) {
   if (v <= 2) {
     return {
       level0to4: 0,
-      label: "Chưa đạt / Mới tập",
-      bandHint: "B1",
+      label: skillLevels[0].title,
       colorClass: "is-tier-0",
       tierKey: "t0",
     };
@@ -967,8 +967,7 @@ export function getSliderTierInfo(val10) {
   if (v <= 4) {
     return {
       level0to4: 1,
-      label: "Cơ bản",
-      bandHint: "B2",
+      label: skillLevels[1].title,
       colorClass: "is-tier-1",
       tierKey: "t1",
     };
@@ -976,8 +975,7 @@ export function getSliderTierInfo(val10) {
   if (v <= 6) {
     return {
       level0to4: 2,
-      label: "Ổn định",
-      bandHint: "B3",
+      label: skillLevels[2].title,
       colorClass: "is-tier-2",
       tierKey: "t2",
     };
@@ -985,16 +983,14 @@ export function getSliderTierInfo(val10) {
   if (v <= 8) {
     return {
       level0to4: 3,
-      label: "Thuần thục",
-      bandHint: "B4",
+      label: skillLevels[3].title,
       colorClass: "is-tier-3",
       tierKey: "t3",
     };
   }
   return {
     level0to4: 4,
-    label: "Làm chủ / Xuất sắc",
-    bandHint: "B5",
+    label: skillLevels[4].title,
     colorClass: "is-tier-4",
     tierKey: "t4",
   };

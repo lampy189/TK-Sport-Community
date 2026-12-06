@@ -1,3 +1,4 @@
+using TKSC.Domain.Payments;
 using TKSC.Domain.Exceptions;
 using System.Data;
 using Microsoft.Data.SqlClient;
@@ -13,7 +14,7 @@ using TKSC.Infrastructure.Persistence.Contexts;
 using TKSC.Application.Mappings;
 
 namespace TKSC.Infrastructure.Persistence.Repositories;
-public sealed partial class PaymentRepository(Sep490Context db) : IPaymentRepository
+public sealed class PaymentRepository(Sep490Context db) : IPaymentRepository
 {
     public async Task<OrderSummary?> GetOrderAsync(long orderId, long payerId)
     {
@@ -80,7 +81,8 @@ public sealed partial class PaymentRepository(Sep490Context db) : IPaymentReposi
             }
         }
 
-        return tickets.Select(t => t with { Refunds = refunds.Where(r=>r.TicketId==t.Id).Select(r=>new PersonalRefundSummary(r.Id,r.AmountVnd,r.Status,r.Recipient,events.Any(a=>a.EntityType=="Refund" && a.EntityId==r.Id && a.Action=="refund_payout"))).ToList(), Payments = payments.Where(p => p.OrderId == t.OrderId).Select(p => p.Summary).ToList(),
+        return tickets.Select(t => t with { GroupCode = GroupTicketCode.GetGroup(t.TicketCode),
+            HolderName = GroupTicketCode.IsGuest(t.TicketCode) ? $"Khách đi cùng · {t.HolderName}" : t.HolderName, Refunds = refunds.Where(r=>r.TicketId==t.Id).Select(r=>new PersonalRefundSummary(r.Id,r.AmountVnd,r.Status,r.Recipient,events.Any(a=>a.EntityType=="Refund" && a.EntityId==r.Id && a.Action=="refund_payout"))).ToList(), Payments = payments.Where(p => p.OrderId == t.OrderId).Select(p => p.Summary).ToList(),
             History = events.Where(a => (a.EntityType == "Ticket" ? a.EntityId == t.Id : a.EntityType == "Payment" ? visiblePayments.Any(p=>p.Id==a.EntityId && p.OrderId==t.OrderId) : refunds.Any(r => r.Id == a.EntityId && r.TicketId == t.Id)) && labels.ContainsKey(a.Action ?? ""))
                 .Select(a => new TicketHistoryEntry(a.Id, labels[a.Action!])).ToList(), CanManage = owned.Contains(t.OrderId), CanResolveIssue = owned.Contains(t.OrderId) || held.Contains(t.Id), PendingChangeId = changes.FirstOrDefault(c => c.TicketId == t.Id)?.Id, VenueIssue = issues.FirstOrDefault(a => a.EntityId == t.SessionId)?.NewValue?.Split(" | ", 2).Last(), TicketKind = TKSC.Domain.Payments.LateEntryRules.IsLate(t.TicketCode) ? "remaining" : "social", ValidUntil = lateEnds.TryGetValue(t.Id, out var until) ? until : null, Valid = t.Valid && (!TKSC.Domain.Payments.LateEntryRules.IsLate(t.TicketCode) || (lateEnds.TryGetValue(t.Id, out var end) && end > DateTimeOffset.UtcNow)) }).ToList();
     }
@@ -202,13 +204,13 @@ public sealed partial class PaymentRepository(Sep490Context db) : IPaymentReposi
                 && t.Order.Status.ToLower() == "paid"
                 && (t.Status.ToLower() == "confirmed" || t.Status.ToLower() == "checkedin"))
             .OrderBy(t => t.Player.User.FullName).ThenBy(t => t.Id)
-            .Select(t => new CheckInRosterEntry(t.Id, t.PlayerId, t.Player.User.FullName,
-                t.Player.PlayerSportProfiles.Where(p => p.SportId == t.Session.SportId).Select(p => p.CurrentBand).FirstOrDefault(),
+            .Select(t => new CheckInRosterEntry(t.Id, t.PlayerId,
+                t.TicketCode != null && t.TicketCode.StartsWith(GroupTicketCode.GuestPrefix) ? "Khách đi cùng · " + t.Player.User.FullName : t.Player.User.FullName,
+                t.TicketCode != null && t.TicketCode.StartsWith(GroupTicketCode.GuestPrefix) ? null : t.Player.PlayerSportProfiles.Where(p => p.SportId == t.Session.SportId).Select(p => p.CurrentBand).FirstOrDefault(),
                 t.Player.PlayerSportProfiles.Where(p => p.SportId == t.Session.SportId).Select(p => p.RatingStatus).FirstOrDefault() == null
                     || t.Player.PlayerSportProfiles.Where(p => p.SportId == t.Session.SportId).Select(p => p.RatingStatus).FirstOrDefault()!.ToLower() != "rated",
                 t.CheckedInBy != null || t.Status.ToLower() == "checkedin",
-                db.Notifications.Any(n => n.ReferenceId == t.Id && n.UserId == t.Player.UserId
-                    && n.Channel == "web" && n.ReferenceType == TicketNotifications.CheckInReminder)))
+                t.TicketCode != null && t.TicketCode.StartsWith(GroupTicketCode.GuestPrefix)))
             .ToListAsync();
     }
 
