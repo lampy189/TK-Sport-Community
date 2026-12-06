@@ -10,5 +10,11 @@ public interface ISessionStore
     Task<IReadOnlyList<SessionSummary>> GetSessionsAsync(SessionFilter filter, long? currentUserId, CancellationToken cancellationToken);
     Task<SessionDetails?> GetSessionByIdAsync(long id, long? currentUserId, CancellationToken cancellationToken);
     Task<RegisterSessionResult> RegisterSessionAsync(long userId, long sessionId, CancellationToken cancellationToken);
+    Task<RegisterSessionResult> RegisterSessionAsync(long userId, long sessionId, int quantity, CancellationToken cancellationToken) =>
+        quantity == 1 ? RegisterSessionAsync(userId, sessionId, cancellationToken)
+            : Task.FromResult(new RegisterSessionResult(false, "INVALID_QUANTITY", "Số lượng vé không hợp lệ."));
     Task<RegisterSessionResult> RegisterLateEntryAsync(long userId, long sessionId, long expectedRevision, CancellationToken cancellationToken) => throw new NotSupportedException("Late-entry registration is not supported by this store.");
+    Task<RegisterSessionResult> RegisterLateEntryAsync(long userId, long sessionId, long expectedRevision, int quantity, CancellationToken cancellationToken) =>
+        quantity == 1 ? RegisterLateEntryAsync(userId, sessionId, expectedRevision, cancellationToken)
+            : Task.FromResult(new RegisterSessionResult(false, "INVALID_QUANTITY", "Số lượng vé không hợp lệ."));
 }

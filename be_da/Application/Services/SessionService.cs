@@ -13,4 +13,8 @@ public sealed class SessionService(ISessionStore repository) : ISessionService
     public Task<SessionDetails?> GetSessionByIdAsync(long id, long? currentUserId, CancellationToken cancellationToken) => repository.GetSessionByIdAsync(id, currentUserId, cancellationToken);
     public Task<RegisterSessionResult> RegisterSessionAsync(long userId, long sessionId, CancellationToken cancellationToken) => repository.RegisterSessionAsync(userId, sessionId, cancellationToken);
     public Task<RegisterSessionResult> RegisterLateEntryAsync(long userId, long sessionId, long expectedRevision, CancellationToken cancellationToken) => repository.RegisterLateEntryAsync(userId, sessionId, expectedRevision, cancellationToken);
+    public Task<RegisterSessionResult> RegisterSessionAsync(long userId, long sessionId, int quantity, CancellationToken cancellationToken) =>
+        repository.RegisterSessionAsync(userId, sessionId, quantity, cancellationToken);
+    public Task<RegisterSessionResult> RegisterLateEntryAsync(long userId, long sessionId, long expectedRevision, int quantity, CancellationToken cancellationToken) =>
+        repository.RegisterLateEntryAsync(userId, sessionId, expectedRevision, quantity, cancellationToken);
 }

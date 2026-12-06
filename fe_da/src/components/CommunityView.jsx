@@ -1,3 +1,4 @@
+import { formatSkillScore, skillTitle, skillLevels } from "../config/skillScale";
 import PaginatedList from './ui/PaginatedList';
 import { parseSessionInviteMessage } from './sessionInviteMessage';
 import { useState, useEffect, useCallback, useRef } from 'react';
@@ -393,12 +394,8 @@ export function CommunityView({ user }) {
               value={bandFilter}
               onChange={(e) => setBandFilter(e.target.value)}
             >
-              <option value="ALL">Mọi mức Band</option>
-              <option value="B1">Band B1 · Mới chơi</option>
-              <option value="B2">Band B2 · Cơ bản</option>
-              <option value="B3">Band B3 · Trung bình</option>
-              <option value="B4">Band B4 · Trung khá</option>
-              <option value="B5">Band B5 · Nâng cao</option>
+              <option value="ALL">Mọi trình độ</option>
+              {skillLevels.map(level => <option key={level.code} value={level.code}>{level.title}</option>)}
             </select>
             <button type="submit" className="comm-btn comm-btn-primary">
               Lọc kết quả
@@ -474,10 +471,10 @@ export function CommunityView({ user }) {
                         </div>
                         <div className="comm-sport-mini-metrics">
                           <span className="comm-sport-mini-band">
-                            {bm.currentBand && bm.currentBand !== 'Unrated' ? `Band ${bm.currentBand}` : '—'}
+                            {bm.currentBand && bm.currentBand !== 'Unrated' ? skillTitle(bm.currentBand) : '—'}
                           </span>
                           <span className="comm-sport-mini-score">
-                            {bm.currentScore != null ? `${bm.currentScore}đ` : 'Chưa chấm'}
+                            {bm.currentScore != null ? formatSkillScore(bm.currentScore) : 'Chưa chấm'}
                           </span>
                         </div>
                       </div>
@@ -494,10 +491,10 @@ export function CommunityView({ user }) {
                         </div>
                         <div className="comm-sport-mini-metrics">
                           <span className="comm-sport-mini-band">
-                            {pk.currentBand && pk.currentBand !== 'Unrated' ? `Band ${pk.currentBand}` : '—'}
+                            {pk.currentBand && pk.currentBand !== 'Unrated' ? skillTitle(pk.currentBand) : '—'}
                           </span>
                           <span className="comm-sport-mini-score">
-                            {pk.currentScore != null ? `${pk.currentScore}đ` : 'Chưa chấm'}
+                            {pk.currentScore != null ? formatSkillScore(pk.currentScore) : 'Chưa chấm'}
                           </span>
                         </div>
                       </div>
@@ -652,10 +649,10 @@ export function CommunityView({ user }) {
                         </div>
                         <div className="comm-sport-mini-metrics">
                           <span className="comm-sport-mini-band">
-                            {bm.currentBand && bm.currentBand !== 'Unrated' ? `Band ${bm.currentBand}` : '—'}
+                            {bm.currentBand && bm.currentBand !== 'Unrated' ? skillTitle(bm.currentBand) : '—'}
                           </span>
                           <span className="comm-sport-mini-score">
-                            {bm.currentScore != null ? `${bm.currentScore}đ` : 'Chưa chấm'}
+                            {bm.currentScore != null ? formatSkillScore(bm.currentScore) : 'Chưa chấm'}
                           </span>
                         </div>
                       </div>
@@ -672,10 +669,10 @@ export function CommunityView({ user }) {
                         </div>
                         <div className="comm-sport-mini-metrics">
                           <span className="comm-sport-mini-band">
-                            {pk.currentBand && pk.currentBand !== 'Unrated' ? `Band ${pk.currentBand}` : '—'}
+                            {pk.currentBand && pk.currentBand !== 'Unrated' ? skillTitle(pk.currentBand) : '—'}
                           </span>
                           <span className="comm-sport-mini-score">
-                            {pk.currentScore != null ? `${pk.currentScore}đ` : 'Chưa chấm'}
+                            {pk.currentScore != null ? formatSkillScore(pk.currentScore) : 'Chưa chấm'}
                           </span>
                         </div>
                       </div>
@@ -778,8 +775,8 @@ export function CommunityView({ user }) {
                         <div>
                           <h4 className="comm-member-name">{fr.fullName}</h4>
                           <div className="comm-member-sub">
-                            Cầu lông: <strong>{bm.currentBand || '—'}</strong> · Pickleball:{' '}
-                            <strong>{pk.currentBand || '—'}</strong>
+                            Cầu lông: <strong>{skillTitle(bm.currentBand, '—')}</strong> · Pickleball:{' '}
+                            <strong>{skillTitle(pk.currentBand, '—')}</strong>
                           </div>
                         </div>
                       </div>
@@ -851,8 +848,8 @@ export function CommunityView({ user }) {
                           <div>
                             <h4 className="comm-member-name">{req.otherFullName}</h4>
                             <div className="comm-member-sub">
-                              Cầu lông: <strong>{bm.currentBand || '—'}</strong> · Pickleball:{' '}
-                              <strong>{pk.currentBand || '—'}</strong>
+                              Cầu lông: <strong>{skillTitle(bm.currentBand, '—')}</strong> · Pickleball:{' '}
+                              <strong>{skillTitle(pk.currentBand, '—')}</strong>
                             </div>
                           </div>
                         </div>

@@ -1,3 +1,4 @@
+import { formatSkillScore, skillScore, skillBandFromScore, skillLevels, skillTitle } from "../config/skillScale";
 import PaginatedList from './ui/PaginatedList';
 import { detailedCriterionPoints, formatCriterionPoints } from "../pages/skill/criterionPoints";
 import {
@@ -164,52 +165,9 @@ function getNormalizedDimensionAnchor(dimCode, sportId = 1, index = 0) {
   };
 }
 
-const BAND_METADATA = {
-  1: {
-    standardLabel: "Thang trình độ Cầu lông CLB",
-    bands: [
-      { code: "B1", range: "0 – 19", title: "Mới chơi" },
-      { code: "B2", range: "20 – 39", title: "Cơ bản" },
-      { code: "B3", range: "40 – 59", title: "Trung bình" },
-      { code: "B4", range: "60 – 79", title: "Trung bình khá" },
-      { code: "B5", range: "80 – 100", title: "Khá / Nâng cao" },
-    ],
-  },
-  2: {
-    standardLabel: "Thang trình độ Pickleball",
-    bands: [
-      { code: "B1", range: "0 – 19", title: "Mới chơi" },
-      { code: "B2", range: "20 – 39", title: "Sơ cấp" },
-      { code: "B3", range: "40 – 59", title: "Trung cấp" },
-      { code: "B4", range: "60 – 79", title: "Trung khá" },
-      { code: "B5", range: "80 – 100", title: "Nâng cao" },
-    ],
-  },
-};
-
 function getSportNameVi(sportId, sportName) {
   if (sportId === 2 || sportName === "Pickleball") return "Pickleball";
   return "Cầu lông";
-}
-
-function mapScoreToBand(score) {
-  if (score == null || Number.isNaN(score)) return "B1";
-  if (score < 20) return "B1";
-  if (score < 40) return "B2";
-  if (score < 60) return "B3";
-  if (score < 80) return "B4";
-  return "B5";
-}
-
-function getBandInfo(sportId, bandCode) {
-  const meta = BAND_METADATA[sportId] || BAND_METADATA[1];
-  return (
-    meta.bands.find((b) => b.code === bandCode) || {
-      code: bandCode || "—",
-      range: "—",
-      title: "Chưa xếp hạng",
-    }
-  );
 }
 
 function getProfileLockState(prof, officialList = []) {
@@ -442,7 +400,7 @@ export default function SkillProfileView({ onBrowseSport }) {
       setSubmitBanner({
         sportId: selectedSportId,
         sportNameVi,
-        band: updatedProfile?.currentBand || mapScoreToBand(fallbackScore),
+        band: updatedProfile?.currentBand || skillBandFromScore(fallbackScore),
         score: updatedProfile?.currentScore ?? fallbackScore,
       });
       setShowSurveyForm(false);
@@ -481,7 +439,7 @@ export default function SkillProfileView({ onBrowseSport }) {
   }
 
   const profiles = overview?.profiles || [];
-  const sportMeta = BAND_METADATA[selectedSportId] || BAND_METADATA[1];
+
   const latestAssessment = activeProfile?.latestAssessment || null;
   const ratingHistory = activeProfile?.ratingHistory || [];
 
@@ -569,7 +527,7 @@ export default function SkillProfileView({ onBrowseSport }) {
               <p>
                 Trình độ tạm thời của bạn được ghi nhận ở mức{" "}
                 <b>
-                  Band {submitBanner.band} ({submitBanner.score}/100 điểm)
+                  {skillTitle(submitBanner.band)} ({formatSkillScore(submitBanner.score)})
                 </b>
                 . Tự đánh giá hiện đã được khóa — điểm chính thức của bạn sẽ do
                 Trọng tài chấm khi tham gia buổi chơi trên sân.
@@ -601,13 +559,12 @@ export default function SkillProfileView({ onBrowseSport }) {
           const isPk = prof.sportId === 2;
           const isSelected = prof.sportId === selectedSportId;
           const sportVi = getSportNameVi(prof.sportId, prof.sportName);
-          const bandInfo = getBandInfo(prof.sportId, prof.currentBand);
           const lockState = getProfileLockState(
             prof,
             officialResults[prof.sportId],
           );
           const scoreVal =
-            prof.currentScore != null ? Number(prof.currentScore) : 0;
+            (skillScore(prof.currentScore) ?? 0) * 10;
           const latestType = prof.latestAssessment?.assessmentType;
 
           return (
@@ -639,26 +596,23 @@ export default function SkillProfileView({ onBrowseSport }) {
 
               <div className="sp-card-metrics">
                 <div className="sp-band-box">
-                  <span className="sp-metric-label">Band hiện tại</span>
+                  <span className="sp-metric-label">Trình độ hiện tại</span>
                   <div className="sp-band-value">
-                    <strong>{prof.currentBand || "—"}</strong>
-                    <span>{bandInfo.title}</span>
+                    <strong>{skillTitle(prof.currentBand)}</strong>
                   </div>
                 </div>
                 <div className="sp-score-box">
                   <span className="sp-metric-label">Điểm kỹ năng</span>
                   <div className="sp-score-value">
                     <strong>
-                      {prof.currentScore != null
-                        ? Number(prof.currentScore).toFixed(0)
-                        : "—"}
+                      {skillScore(prof.currentScore) ?? "—"}
                     </strong>
-                    <span>/ 100 điểm</span>
+                    <span>/ 10 điểm</span>
                   </div>
                 </div>
               </div>
 
-              {/* Band Progress Scale B1..B5 */}
+              {/* Thang trình độ */}
               <div className="sp-scale-bar-wrap">
                 <div className="sp-scale-bar">
                   <div
@@ -669,14 +623,14 @@ export default function SkillProfileView({ onBrowseSport }) {
                   />
                 </div>
                 <div className="sp-scale-ticks">
-                  {(BAND_METADATA[prof.sportId]?.bands || []).map((b) => (
+                  {skillLevels.map((b) => (
                     <span
                       key={b.code}
                       className={
                         prof.currentBand === b.code ? "is-current-band" : ""
                       }
                     >
-                      {b.code}
+                      {b.range}
                     </span>
                   ))}
                 </div>
@@ -763,7 +717,7 @@ export default function SkillProfileView({ onBrowseSport }) {
                 <span>{sportVi}</span>
                 <small>
                   {prof.currentBand
-                    ? `${prof.currentBand} · ${Number(prof.currentScore || 0).toFixed(0)}đ`
+                    ? `${skillTitle(prof.currentBand)} · ${formatSkillScore(prof.currentScore)}`
                     : "Chưa xếp hạng"}
                 </small>
               </button>
@@ -825,8 +779,8 @@ export default function SkillProfileView({ onBrowseSport }) {
                     Hồ sơ môn <strong>{activeSportNameVi}</strong> của bạn đã
                     được Trọng tài chấm điểm trực tiếp trên sân (
                     <strong>
-                      Band {activeProfile?.currentBand} ·{" "}
-                      {Number(activeProfile?.currentScore || 0).toFixed(0)}/100
+                      {skillTitle(activeProfile?.currentBand)} ·{" "}
+                      {formatSkillScore(activeProfile?.currentScore)}
                       điểm
                     </strong>
                     ). Để tránh việc người chơi tự ý thêm bớt điểm, chức năng tự
@@ -837,8 +791,8 @@ export default function SkillProfileView({ onBrowseSport }) {
                   <>
                     Bạn đã nhận mức điểm tạm thời{" "}
                     <strong>
-                      Band {activeProfile?.currentBand} (
-                      {Number(activeProfile?.currentScore || 0).toFixed(0)}/100
+                      {skillTitle(activeProfile?.currentBand)} (
+                      {formatSkillScore(activeProfile?.currentScore)}
                       điểm)
                     </strong>{" "}
                     từ bài khảo sát ban đầu để đủ điều kiện đặt sân. Chức năng tự
@@ -1068,9 +1022,8 @@ export default function SkillProfileView({ onBrowseSport }) {
                       <ClipboardCheck size={15} />
                     )}
                     <span>
-                      {isRef ? "Trọng tài chấm" : "Tự khảo sát"} · Band{" "}
-                      {ass.bandResult || ass.resultBand} (
-                      {Number(ass.totalScore || 0).toFixed(0)}đ)
+                      {isRef ? "Trọng tài chấm" : "Tự khảo sát"} ·{" "}
+                      {skillTitle(ass.bandResult || ass.resultBand)} ({formatSkillScore(ass.totalScore)})
                       {ass.sessionDate ? ` · ${ass.sessionDate}` : ""}
                     </span>
                   </button>
@@ -1108,7 +1061,7 @@ export default function SkillProfileView({ onBrowseSport }) {
                 const bandCode =
                   displayedAssessment.bandResult ||
                   displayedAssessment.resultBand ||
-                  "B1";
+                  skillBandFromScore(displayedAssessment.totalScore);
                 const totalScoreNum = Number(
                   displayedAssessment.totalScore || 0,
                 );
@@ -1190,17 +1143,14 @@ export default function SkillProfileView({ onBrowseSport }) {
                         {isRef ? "Điểm Trọng tài chấm" : "Kết quả kỳ này"}
                       </span>
                       <strong>
-                        {bandCode} · {totalScoreNum.toFixed(0)}/100đ
+                        {skillTitle(bandCode)} · {formatSkillScore(totalScoreNum)}
                       </strong>
-                      <small>
-                        {getBandInfo(selectedSportId, bandCode).title}
-                      </small>
                       {previousTotal != null ? (
                         <>
                           <small className="sp-prev-score-note">
-                            Lần trước: {previousBand || "—"} · {previousTotal}/100đ
+                            Lần trước: {skillTitle(previousBand)} · {formatSkillScore(previousTotal)}
                           </small>
-                          <ScoreChange current={totalScoreNum} previous={previousTotal} />
+                          <ScoreChange current={skillScore(totalScoreNum)} previous={skillScore(previousTotal)} />
                         </>
                       ) : <small>Đánh giá đầu tiên · Chưa có điểm trước để so sánh</small>}
                     </div>
@@ -1560,9 +1510,9 @@ export default function SkillProfileView({ onBrowseSport }) {
 
           {/* Band Reference Table */}
           <div className="sp-band-legend">
-            <h4>{sportMeta.standardLabel}</h4>
+            <h4>Thang trình độ 1–10</h4>
             <div className="sp-band-chips">
-              {sportMeta.bands.map((b) => (
+              {skillLevels.map((b) => (
                 <div
                   key={b.code}
                   className={`sp-band-chip ${
@@ -1570,7 +1520,7 @@ export default function SkillProfileView({ onBrowseSport }) {
                   }`}
                 >
                   <strong>
-                    {b.code} ({b.range}đ)
+                    {b.range} điểm
                   </strong>
                   <span>{b.title}</span>
                 </div>
@@ -1613,7 +1563,7 @@ export default function SkillProfileView({ onBrowseSport }) {
                 );
                 const hasOld = item.oldScore != null;
                 const delta = hasOld
-                  ? Number(item.newScore || 0) - Number(item.oldScore || 0)
+                  ? skillScore(item.newScore) - skillScore(item.oldScore)
                   : null;
                 const isUp = delta != null && delta > 0;
                 const isDown = delta != null && delta < 0;
@@ -1659,8 +1609,7 @@ export default function SkillProfileView({ onBrowseSport }) {
                           {hasOld ? (
                             <>
                               <span className="sp-node-old">
-                                {item.oldBand || "—"} (
-                                {Number(item.oldScore).toFixed(0)}đ)
+                                {skillTitle(item.oldBand)} ({formatSkillScore(item.oldScore)})
                               </span>
                               <ArrowRight size={15} />
                             </>
@@ -1670,8 +1619,7 @@ export default function SkillProfileView({ onBrowseSport }) {
                             </span>
                           )}
                           <strong className="sp-node-new">
-                            Band {item.newBand} (
-                            {Number(item.newScore || 0).toFixed(0)}đ)
+                            {skillTitle(item.newBand)} ({formatSkillScore(item.newScore)})
                           </strong>
                         </div>
 
