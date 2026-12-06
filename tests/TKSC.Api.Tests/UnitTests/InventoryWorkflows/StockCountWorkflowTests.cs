@@ -204,6 +204,7 @@ public sealed class StockCountWorkflowTests
         }
         public Task<IReadOnlyList<StockCountView>> ListAsync(string? status, long? productId, CancellationToken ct) => throw new NotSupportedException();
         public Task<StockCountView?> GetAsync(long id, CancellationToken ct) => throw new NotSupportedException();
+        public Task<ProductImage?> GetEvidenceImageAsync(long id, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<StockSupplyReport> GetSupplyReportAsync(DateOnly from, DateOnly to, CancellationToken ct) => throw new NotSupportedException();
         public Task<IReadOnlyList<StockReconciliationLine>> GetReconciliationAsync(CancellationToken ct) => throw new NotSupportedException();
     }
