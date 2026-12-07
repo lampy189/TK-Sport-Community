@@ -6,6 +6,21 @@ slot nối tiếp của cùng sân, lựa chọn cần trọng tài, không đi�
 
 ## Hành vi
 
+UI mới nhất: danh sách thẻ sân có ảnh giống lịch social, nhóm theo ngày tăng dần.
+Chỉ render sân/ngày còn ít nhất một slot thuê riêng hợp lệ; mỗi thẻ liệt kê giờ trống,
+select giờ bắt đầu và thời lượng, yêu cầu trọng tài và nút Đặt sân tại chỗ.
+Bộ lọc Ngày thuê sân đồng bộ với bộ lọc ngày của lịch. Mặc định chỉ hiện hôm nay
+(theo múi giờ Việt Nam); chọn ngày khác thay toàn bộ danh sách sang ngày đó.
+Không có chế độ tất cả ngày. Nút Hôm nay quay lại ngày hiện tại; ngày hết chỗ có trạng thái trống.
+Xác nhận giữ sân ở cấp danh sách để không mất nút thanh toán khi thẻ hết slot trống.
+
+
+UI cập nhật 07/12/2026: một thanh select Sân/ngày → Giờ bắt đầu → Thời lượng.
+Nút Đặt sân luôn hiển thị ngay dưới thanh chọn, chỉ bật khi chọn đủ thông tin hợp lệ.
+Mobile dùng nút toàn chiều ngang và khoảng trống dưới để tránh nút chat che thao tác.
+Thay đổi giờ bắt đầu xóa thời lượng cũ. Thay thế cách trải nhiều nút giờ/thời lượng trước đó.
+
+
 Cập nhật cách chọn: bấm giờ bắt đầu, sau đó bấm nút thời lượng (2 giờ, 4 giờ, 6 giờ…).
 Mỗi nút ghi rõ khoảng giờ và tổng giá, tự chọn tất cả slot liền nhau; không hiện thời lượng
 vượt qua slot đã bận hoặc khoảng chưa có lịch. Đổi giờ bắt đầu sẽ xóa thời lượng cũ.

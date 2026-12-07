@@ -145,7 +145,7 @@ export function BrowseSessionsView({
   // Filters state
   const [selectedSport, setSelectedSport] = useState(initialSport);
   const [selectedSessionType, setSelectedSessionType] = useState("ALL");
-  const [selectedDate, setSelectedDate] = useState("");
+  const [selectedDate, setSelectedDate] = useState(() => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date()));
   const [selectedSlot, setSelectedSlot] = useState("ALL");
   const [filterEligibleOnly, setFilterEligibleOnly] = useState(false);
 
@@ -190,6 +190,7 @@ export function BrowseSessionsView({
     }
   }
   function handleDateFilterChange(val) {
+    val = val || new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
     setSelectedDate(val);
     if (val) {
       setWeekMonday(getMondayOfWeek(parseLocalDate(val)));
@@ -399,7 +400,7 @@ export function BrowseSessionsView({
         </div>
       </section>
 
-      {selectedSessionType !== 'Remaining' && <CourtSlotBooking key={[selectedSport, selectedDate, selectedSlot].join('-')} sessions={sessions} loading={loading} error={error} user={user} onLogin={onLogin} onPayment={onPayment} onRefresh={loadSessions} />}
+      {selectedSessionType !== 'Remaining' && <CourtSlotBooking selectedDate={selectedDate} onDateChange={handleDateFilterChange} key={[selectedSport, selectedDate, selectedSlot].join('-')} sessions={sessions} loading={loading} error={error} user={user} onLogin={onLogin} onPayment={onPayment} onRefresh={loadSessions} />}
       {(selectedSessionType === 'ALL' || selectedSessionType === 'Remaining') && <LateEntryOffers sport={selectedSport} sessionIds={loading ? [] : displayedSessions.map(s => s.id)} showEmpty={selectedSessionType === "Remaining"} onSelectSession={onSelectSession} />}
       {selectedSessionType !== 'Remaining' && <>
       <div className="results-heading">

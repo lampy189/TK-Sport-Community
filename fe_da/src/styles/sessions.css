@@ -1442,3 +1442,66 @@
 .court-slot-options button:disabled { cursor: default; opacity: .6; }
 .court-rental-checkout { display: flex; gap: 16px; flex-wrap: wrap; align-items: center; margin-top: 20px; padding-top: 16px; border-top: 1px solid #b9dbc9; }
 .court-rental-checkout label { display: flex; align-items: center; gap: 8px; }
+.court-booking-bar { display: grid; grid-template-columns: minmax(220px, 1.5fr) minmax(140px, 1fr) minmax(180px, 1fr); gap: 16px; }
+.court-booking-bar label { display: grid; gap: 8px; min-width: 0; font-weight: 600; }
+.court-booking-bar select { width: 100%; min-width: 0; min-height: 46px; padding: 10px 12px; border: 1px solid #8eb59f; border-radius: 8px; background: white; color: #173c2b; font: inherit; }
+.court-booking-total { display: grid; gap: 4px; margin-right: auto; }
+.court-booking-total strong { font-size: 22px; }
+.court-booking-submit { min-width: 160px; min-height: 48px; }
+.rental-catalog { background: transparent; border: 0; padding: 0; }
+.rental-date-filter { display: grid; gap: 6px; font-weight: 600; }
+.rental-date-filter input { min-height: 44px; padding: 8px 12px; border: 1px solid #b9dbc9; border-radius: 8px; background: white; color: #173c2b; }
+.rental-day { margin-top: 24px; }
+.rental-day > h3 { margin-bottom: 16px; }
+.rental-cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+.rental-court-card { display: grid; grid-template-columns: minmax(220px, 30%) minmax(0, 1fr); overflow: hidden; padding: 0; }
+.rental-court-card .session-photo { margin: 0; width: 100%; height: 100%; min-height: 260px; align-self: stretch; }
+.rental-court-card .session-photo img { width: 100%; height: 100%; object-fit: cover; }
+.rental-court-body { padding: 20px; }
+.rental-court-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.rental-court-heading h4 { margin: 0; font-size: 20px; }
+.rental-court-meta { display: flex; flex-wrap: wrap; gap: 6px 16px; color: #52665a; margin-top: 10px; line-height: 1.5; }
+.rental-available-times { color: #176c49; line-height: 1.7; margin: 12px 0 18px; }
+.rental-court-body { min-width: 0; }
+.rental-slot-row { display: flex; flex-wrap: nowrap; gap: 8px; overflow-x: auto; max-width: 100%; margin: 8px 0 0; padding: 0 0 8px; list-style: none; overscroll-behavior-x: contain; }
+.rental-slot-row li { flex: 0 0 auto; white-space: nowrap; padding: 8px 12px; border: 1px solid #b9dbc9; border-radius: 8px; background: #f4faf6; font-weight: 600; }
+.rental-slot-row li strong, .rental-slot-row li small { display: block; }
+.rental-slot-row li small { font-weight: 400; margin-top: 4px; }
+.rental-slot-row:focus-visible { outline: 2px solid #176c49; outline-offset: 3px; }
+.rental-court-card .court-booking-bar { grid-template-columns: 1fr 1fr; gap: 12px; }
+.rental-court-card .court-booking-submit { width: auto; }
+@media (max-width: 700px) {
+  .court-booking-bar { grid-template-columns: 1fr; }
+  .court-rental { padding: 20px; padding-bottom: 88px; }
+  .court-booking-submit { width: 100%; }
+  .rental-catalog { padding: 0 0 88px; }
+  .rental-court-card .court-booking-bar { grid-template-columns: 1fr; }
+  .rental-court-body { padding-bottom: 32px; }
+  .rental-court-card { grid-template-columns: minmax(0, 1fr); }
+  .rental-court-card .session-photo { height: 190px; min-height: 0; }
+  .rental-court-card .court-booking-submit { width: 100%; }
+}
+.session-card.session-list-row.rental-court-card { grid-template-columns: clamp(135px, 19vw, 208px) minmax(0, 1fr) minmax(280px, 320px); gap: 18px; padding: 14px; align-items: center; }
+.rental-court-card .session-photo { height: auto; min-height: 0; align-self: center; aspect-ratio: 16 / 10; }
+.rental-court-body { padding: 0; }
+.rental-court-heading { flex-wrap: wrap; justify-content: flex-start; gap: 6px 12px; }
+.rental-court-heading h4 { font-size: 18px; }
+.rental-court-heading > span, .rental-court-meta { font-size: 13px; }
+.rental-court-meta { margin-top: 6px; gap: 4px 10px; }
+.rental-available-times { margin: 8px 0 0; font-size: 13px; }
+.rental-slot-row { gap: 6px; margin-top: 4px; padding-bottom: 4px; }
+.rental-slot-row li { padding: 3px 7px; font-size: 12px; }
+.rental-booking-panel { min-width: 0; padding-left: 16px; border-left: 1px solid var(--color-border); }
+.rental-booking-panel .court-booking-bar { gap: 8px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.rental-booking-panel .court-booking-bar label { font-size: 12px; gap: 4px; }
+.rental-booking-panel .court-booking-bar select { min-height: 36px; padding: 6px; font-size: 12px; }
+.rental-booking-panel .court-rental-checkout { margin-top: 8px; padding-top: 0; border: 0; gap: 8px; }
+.rental-booking-panel .court-booking-total { gap: 0; font-size: 12px; }
+.rental-booking-panel .court-booking-total strong { font-size: 18px; }
+.rental-booking-panel .court-rental-checkout label { font-size: 12px; }
+.rental-booking-panel .button { min-height: 36px; padding: 7px 12px; font-size: 13px; }
+.rental-booking-panel .court-booking-submit { width: 100%; min-width: 0; }
+@media (max-width: 900px) {
+  .session-card.session-list-row.rental-court-card { grid-template-columns: clamp(88px, 24vw, 150px) minmax(0, 1fr); gap: 12px; padding: 12px; }
+  .rental-booking-panel { grid-column: 1 / -1; padding: 10px 0 0; border-left: 0; border-top: 1px solid var(--color-border); }
+}
