@@ -146,6 +146,7 @@ public sealed partial class TicketAftercareService(ITicketAftercareRepository re
     {
         var t = await Ticket(id, user);
         Resolvable(t);
+        Require(!TKSC.Domain.Payments.WholeCourtBooking.IsOrder(t.Order.OrderCode), "Đơn bao sân không thể đổi riêng từng vé. Liên hệ cơ sở để xử lý cả đơn.");
         Require(!await repository.RequestChangeTicketChangesExistsAsync(id), "Vé đã có yêu cầu đổi đang chờ.");
         var target = await Session(targetId);
         TicketAftercareRules.CheckTarget(t.Session, target, await repository.RequestChangeCountAsync(targetId), Now);

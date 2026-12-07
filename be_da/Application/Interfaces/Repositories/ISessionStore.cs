@@ -4,6 +4,10 @@ using be_da.Domain.Entities;
 namespace be_da.Application.Interfaces.Repositories;
 public interface ISessionStore
 {
+    Task<RegisterSessionResult> RegisterCourtSlotsAsync(long userId, IReadOnlyList<long> sessionIds, bool needsReferee, CancellationToken ct) =>
+        Task.FromResult(new RegisterSessionResult(false, "WHOLE_COURT_UNAVAILABLE", "Chưa hỗ trợ thuê sân tại đây."));
+    Task<RegisterSessionResult> RegisterWholeCourtAsync(long userId, long sessionId, CancellationToken ct) =>
+        Task.FromResult(new RegisterSessionResult(false, "WHOLE_COURT_UNAVAILABLE", "Chưa hỗ trợ bao sân tại đây."));
     Task<RegisterSessionResult> AcceptInvitationAsync(long userId, long invitationId, CancellationToken ct) => throw new NotSupportedException();
     Task<IReadOnlyList<TimeSlotSummary>> GetTimeSlotsAsync(CancellationToken cancellationToken);
     Task<IReadOnlyList<VenueSummary>> GetVenuesAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<VenueSummary>>([]);

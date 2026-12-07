@@ -4,6 +4,9 @@ using be_da.Domain.Entities;
 namespace be_da.Application.Interfaces.Services;
 public interface ISessionService
 {
+    Task<RegisterSessionResult> RegisterCourtSlotsAsync(long userId, IReadOnlyList<long> sessionIds, bool needsReferee, CancellationToken ct) =>
+        Task.FromResult(new RegisterSessionResult(false, "WHOLE_COURT_UNAVAILABLE", "Chưa hỗ trợ thuê sân tại đây."));
+    Task<RegisterSessionResult> RegisterWholeCourtAsync(long userId, long sessionId, CancellationToken ct);
     bool IsDateRangeValid(DateOnly? fromDate, DateOnly? toDate);
     Task<IReadOnlyList<TimeSlotSummary>> GetTimeSlotsAsync(CancellationToken cancellationToken);
     Task<IReadOnlyList<VenueSummary>> GetVenuesAsync(CancellationToken cancellationToken);
