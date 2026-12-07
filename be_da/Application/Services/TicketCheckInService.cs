@@ -18,6 +18,11 @@ public sealed class TicketCheckInService(IPaymentRepository repository, TimeProv
         var nowTime = TimeOnly.FromDateTime(localNow.DateTime);
         return sessions.Select(session =>
         {
+            if (session.WholeCourt) return session with
+            {
+                ConditionCode = "private_court",
+                ConditionMessage = session.NeedsReferee ? "Thuê riêng · Có yêu cầu trọng tài · Không cần điểm danh." : "Thuê riêng · Không cần trọng tài hoặc điểm danh."
+            };
             var isActive = !string.Equals(session.SessionStatus, "cancelled", StringComparison.OrdinalIgnoreCase) && !string.Equals(session.SessionStatus, "completed", StringComparison.OrdinalIgnoreCase) && session.SessionDate == today && nowTime >= session.StartTime && nowTime < session.EndTime;
             var conditionCode = isActive ? "ready" : session.SessionDate < today || nowTime >= session.EndTime ? "completed" : "not_ready";
             var conditionMessage = conditionCode switch
@@ -51,6 +56,8 @@ public sealed class TicketCheckInService(IPaymentRepository repository, TimeProv
         // The same order lock is used by payment and cancellation, so admission cannot race a cancellation.
         return await repository.InTransactionAsync(orderId, null, async order =>
         {
+            if (WholeCourtBooking.IsOrder(order?.OrderCode))
+                throw new PaymentException(409, "Đơn thuê sân riêng không cần điểm danh.");
             var context = await repository.GetCheckInContextAsync(code, actorId) ?? throw new PaymentException(404, "Không tìm thấy vé.");
             if (expectedSessionId.HasValue && context.SessionId != expectedSessionId.Value)
                 throw new PaymentException(409, "Vé không thuộc buổi đang được chọn.");

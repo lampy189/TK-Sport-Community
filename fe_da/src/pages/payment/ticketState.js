@@ -28,12 +28,16 @@ const cancellationDeadline = new Intl.DateTimeFormat('vi-VN', {
   timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'short', timeStyle: 'short',
 });
 
-export function ticketCancellation(ticket, now) {
+export function ticketCancellation(ticket, now, tickets = []) {
   const status = ticketState(ticket, now);
   if (status !== 'pending' && status !== 'confirmed') return null;
 
-  const startsAt = sessionTime(ticket);
+  const startsAt = ticket.wholeCourt
+    ? Math.min(sessionTime(ticket), ...tickets.filter(t => t.orderId === ticket.orderId && norm(t.status) !== 'cancelled').map(t => sessionTime(t)))
+    : sessionTime(ticket);
   if (ticket.canManage === false) return { reason: 'Chỉ người thanh toán mới có thể hủy vé.' };
+  if (ticket.wholeCourt && tickets.some(other => other.orderId === ticket.orderId && (other.checkedIn || norm(other.status) === 'checkedin')))
+    return { reason: 'Đã có người check-in, không thể hủy đơn bao sân.' };
   if (ticket.pendingChangeId) return { reason: 'Hãy rút yêu cầu đổi vé đang chờ trước khi hủy.' };
   if (!Number.isFinite(startsAt)) return { reason: 'Chưa có giờ bắt đầu để xác định hạn hủy vé.' };
   if (startsAt <= now) return { reason: 'Buổi chơi đã bắt đầu. Vé không thể hủy.' };

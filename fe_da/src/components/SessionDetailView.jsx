@@ -72,6 +72,8 @@ export function SessionDetailView({
   // Registration state & feedback
   const [registering, setRegistering] = useState(false);
   const [quantity, setQuantity] = useState(1);
+  const [wholeCourt, setWholeCourt] = useState(false);
+  const [needsReferee, setNeedsReferee] = useState(false);
   const [registrationFeedback, setRegistrationFeedback] = useState(null);
 
   // SWL 1 (UC-05 & UC-25c): Selected participant in "Cùng ra sân" to view Public Profile, Friend & Direct Chat
@@ -79,6 +81,9 @@ export function SessionDetailView({
   const [showInviteFriendModal, setShowInviteFriendModal] = useState(false);
   const displayName = user?.fullName || "Khách";
   useEffect(() => {
+    setWholeCourt(false);
+    setNeedsReferee(false);
+    setRegistrationFeedback(null);
     window.scrollTo({
       top: 0,
       behavior: "instant"
@@ -122,7 +127,7 @@ export function SessionDetailView({
     setRegistering(true);
     setRegistrationFeedback(null);
     try {
-      const result = await api.registerSession(sessionId, Math.min(quantity, availableSlots, 8));
+       const result = wholeCourt ? await api.bookCourtSlots([sessionId], needsReferee) : await api.registerSession(sessionId, Math.min(quantity, availableSlots, 8));
       // Branch C: Record Pending Registration Success
       setRegistrationFeedback({
         type: "SUCCESS_PENDING",
@@ -133,7 +138,7 @@ export function SessionDetailView({
       if (err.code === "SKILL_INELIGIBLE") {
         setRegistrationFeedback({ type: "SKILL_INELIGIBLE", message: err.message });
         loadSessionDetails(true);
-      } else if (err.code === "SESSION_FULL") {
+      } else if (err.code === "SESSION_FULL" || err.code === "WHOLE_COURT_UNAVAILABLE") {
         setRegistrationFeedback({ type: "SESSION_FULL", message: err.message });
         loadSessionDetails(true);
       } else if (err.code === "ALREADY_REGISTERED") {
@@ -217,6 +222,7 @@ export function SessionDetailView({
     return new Date(y, m - 1, d, hh, mm, 0, 0).getTime() <= Date.now();
   })();
   const isSessionLocked = isFull || isPastStart;
+  const canBookWholeCourt = summary.occupiedPlaces === 0 && summary.capacity >= 1 && summary.capacity <= 8;
   const skillBlockReason = summary.ineligibilityReason;
   const needsSurvey = skillBlockReason?.includes("khảo sát trình độ");
   const durationMins = getDurationMinutes(summary);
@@ -318,27 +324,36 @@ export function SessionDetailView({
           </span>
           <h2>{"Đăng ký tham gia"}</h2>
           <div className="booking-price">
-            {formatPrice(summary.priceVnd)}
-            <span>{"/ người"}</span>
+            {formatPrice(summary.priceVnd * (wholeCourt ? summary.capacity : 1))}
+            <span>{wholeCourt ? "/ toàn sân" : "/ người"}</span>
           </div>
           <span className={isSessionLocked ? "session-status is-full" : "session-status"}>
             {isPastStart ? "Đã qua giờ bắt đầu" : isFull ? "Đã hết chỗ" : `Còn ${availableSlots}/${summary.capacity} chỗ`}
           </span>
           <p className="booking-note">
-            {isPastStart ? "Khung giờ này đã qua thời điểm bắt đầu và đã khóa đăng ký." : isFull ? "Khung giờ này đã đủ số lượng người đặt và đã khóa đăng ký." : "Mỗi vé giữ một chỗ."}
+            {isPastStart ? "Khung giờ này đã qua thời điểm bắt đầu và đã khóa đăng ký." : isFull ? "Khung giờ này đã đủ số lượng người đặt và đã khóa đăng ký." : wholeCourt ? `Bao riêng ${summary.courtName} trong khung giờ ${summary.timeLabel}.` : "Mỗi vé giữ một chỗ."}
           </p>
           {summary.priceVnd === 0 && <p role="status">Buổi miễn phí đang chờ quy trình xác nhận. Chưa mở đăng ký trực tuyến.</p>}
           {skillBlockReason && <p role="status">{skillBlockReason}</p>}
           {!skillBlockReason && !isSessionLocked && summary.priceVnd > 0 && registrationFeedback?.type !== "SUCCESS_PENDING" && (
-            <label className="booking-note">Số vé{" "}
+            <div>
+            <fieldset className="booking-mode" disabled={registering}>
+              <legend>Hình thức đặt</legend>
+              <label><input type="radio" name="booking-mode" checked={!wholeCourt} onChange={() => setWholeCourt(false)} />Vé lẻ</label>
+              <label><input type="radio" name="booking-mode" checked={wholeCourt} disabled={!canBookWholeCourt} onChange={() => setWholeCourt(true)} />Bao sân</label>
+            </fieldset>
+            {!canBookWholeCourt && <p className="booking-note">Buổi đã có người mua vé hoặc giữ chỗ, không thể bao sân.</p>}
+            {wholeCourt && <label className="booking-note"><input type="checkbox" checked={needsReferee} onChange={e => setNeedsReferee(e.target.checked)} /> Cần trọng tài · Không cần điểm danh</label>}
+            {wholeCourt ? <p className="booking-note">{summary.capacity} chỗ × {formatPrice(summary.priceVnd)} = <strong>{formatPrice(summary.capacity * summary.priceVnd)}</strong>. Giữ riêng một sân cho buổi này.</p> : <label className="booking-note">Số vé{" "}
               <select value={Math.min(quantity, availableSlots, 8)} onChange={event => setQuantity(Number(event.target.value))} disabled={registering}>
                 {Array.from({ length: Math.min(availableSlots, 8) }, (_, i) => i + 1).map(count => <option key={count} value={count}>{count} vé</option>)}
               </select>
               {" · "}{formatPrice(summary.priceVnd * Math.min(quantity, availableSlots, 8))}
-            </label>
+            </label>}
+            </div>
           )}
-          <button className="button button-primary booking-action" disabled={summary.priceVnd === 0 || registering || isSessionLocked || !!skillBlockReason || registrationFeedback?.type === "SUCCESS_PENDING"} onClick={handleRegister}>
-            {registering ? "Đang xử lý…" : isPastStart ? "Đã khóa (Qua giờ bắt đầu)" : isFull ? "Đã khóa (Đủ chỗ)" : "Đăng ký buổi chơi"}
+          <button className="button button-primary booking-action" disabled={summary.priceVnd === 0 || registering || isSessionLocked || (!wholeCourt && !!skillBlockReason) || (wholeCourt && !canBookWholeCourt) || registrationFeedback?.type === "SUCCESS_PENDING"} onClick={handleRegister}>
+            {registering ? "Đang xử lý…" : isPastStart ? "Đã khóa (Qua giờ bắt đầu)" : isFull ? "Đã khóa (Đủ chỗ)" : wholeCourt ? "Đặt bao sân" : "Đăng ký buổi chơi"}
           </button>
           {registrationFeedback?.type === "SUCCESS_PENDING" && <button className="button button-accent booking-action" onClick={() => onPayment(registrationFeedback.data.orderId)}>
               Tiếp tục thanh toán qua payOS
@@ -380,7 +395,7 @@ export function SessionDetailView({
                 </div>}
               {registrationFeedback.type === "SUCCESS_PENDING" && <div className="feedback-box feedback-success">
                   <CheckCircle2 size={24} />
-                  <h3>Đã giữ {registrationFeedback.data.quantity ?? 1} chỗ</h3>
+                  <h3>{registrationFeedback.data.wholeCourt ? `Đã giữ toàn bộ ${summary.courtName}` : `Đã giữ ${registrationFeedback.data.quantity ?? 1} chỗ`}</h3>
                   <p>Hoàn tất thanh toán trong thời hạn để xác nhận vé.</p>
                   <div className="reservation-timer">
                     <span>Thời gian còn lại</span>
