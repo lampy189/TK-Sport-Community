@@ -236,13 +236,13 @@ export default function CheckInPage({ managerOnly = false }) {
               <button key={session.sessionId} type="button"
                 className={`session-option ${selectedSessionId === session.sessionId ? 'selected' : ''}`}
                 aria-pressed={selectedSessionId === session.sessionId}
-                disabled={busy || (managerOnly && !canCheckIn(session, now))}
+                disabled={busy || session.wholeCourt || (managerOnly && !canCheckIn(session, now))}
                 onClick={() => selectSession(session.sessionId)}>
                 <div className="session-option-header"><strong>{managerOnly ? sportLabel(session.sportName) : session.sportName}</strong><SessionConditionBadge code={managerOnly ? (canCheckIn(session, now) ? 'ready' : 'not_ready') : session.conditionCode} /></div>
                 <span>{session.courtName} · {session.venueName}</span>
                 <small>{managerOnly ? displayDate(session.sessionDate) : session.sessionDate} · {session.startTime} – {session.endTime}</small>
                 <small>{session.conditionMessage}</small>
-                <strong>{managerOnly && !canCheckIn(session, now) ? 'Chưa thể điểm danh' : 'Mở điểm danh →'}</strong>
+                <strong>{session.wholeCourt ? 'Thuê riêng · Không điểm danh' : managerOnly && !canCheckIn(session, now) ? 'Chưa thể điểm danh' : 'Mở điểm danh →'}</strong>
               </button>
             )}</ManagerList>}
           </div>}

@@ -1,7 +1,8 @@
 namespace be_da.Application.DTOs;
 
 public sealed record InviteSessionRequest(long FriendPlayerId, string PaymentChoice = "separate");
-public sealed record RegisterSessionRequest(int Quantity = 1);
+public sealed record CourtSlotsRequest(long[] SessionIds, bool NeedsReferee = false);
+public sealed record RegisterSessionRequest(int Quantity = 1, bool WholeCourt = false);
 public sealed record InvitationReply(bool Accept);
 public sealed record InvitationCandidate(long PlayerId, string Name, bool Eligible, string? Reason);
 public sealed record SessionInvitation(long Id, long SessionId, long VenueId, string Venue, string Court,

@@ -307,6 +307,45 @@ public sealed class SessionTests
         Assert.Equal("Pending", body.GetProperty("status").GetString());
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(4)]
+    [InlineData(8)]
+    public async Task RegisterWholeCourtUsesServerCapacityRatherThanClientQuantity(short capacity)
+    {
+        await using var app = new SessionApp();
+        var player = new Account(1, "player@example.test", "Test Player", "Player", "Active", "sub-1", false);
+        app.AccountStore.Accounts[player.Email] = player;
+        app.AccountStore.AccountsById[player.Id] = player;
+        var session = CreateTestSession(1, "Badminton", "B5", capacity, 0);
+        app.SessionStore.Sessions.Add(session);
+        using var client = app.Client();
+        await DevLogin(client, player.Email);
+        var response = await PostWithCsrf(client, "/api/sessions/1/register", new { wholeCourt = true, quantity = 999 });
+        Assert.Equal(HttpStatusCode.OK,response.StatusCode);
+        var order = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.True(order.GetProperty("wholeCourt").GetBoolean());
+        Assert.Equal(capacity,order.GetProperty("quantity").GetInt32());
+        Assert.Equal(capacity * session.PriceVnd,order.GetProperty("amountVnd").GetInt32());
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(7)]
+    [InlineData(8)]
+    public async Task RegisterWholeCourtRejectsAnyOccupiedPlace(short occupied)
+    {
+        await using var app = new SessionApp();
+        var player = new Account(1, "player@example.test", "Test Player", "Player", "Active", "sub-1", false);
+        app.AccountStore.Accounts[player.Email] = player;
+        app.AccountStore.AccountsById[player.Id] = player;
+        app.SessionStore.Sessions.Add(CreateTestSession(1,"Badminton","B5",8,occupied));
+        using var client=app.Client(); await DevLogin(client,player.Email);
+        var response=await PostWithCsrf(client,"/api/sessions/1/register",new { wholeCourt=true });
+        Assert.Equal(HttpStatusCode.Conflict,response.StatusCode);
+        Assert.Empty(app.SessionStore.RegisteredTickets);
+    }
+
     [Fact]
     public async Task Register_SessionFull_Returns400_SESSION_FULL()
     {
@@ -618,6 +657,16 @@ internal sealed class FakeSessionStore : ISessionStore
 
     public Task<RegisterSessionResult> RegisterSessionAsync(long userId, long sessionId, CancellationToken cancellationToken) =>
         RegisterSessionAsync(userId, sessionId, 1, cancellationToken);
+
+    public async Task<RegisterSessionResult> RegisterWholeCourtAsync(long userId,long sessionId,CancellationToken ct)
+    {
+        var session=Sessions.FirstOrDefault(s=>s.Id==sessionId);
+        if(session==null) return new(false,"SESSION_NOT_FOUND","Không tìm thấy buổi chơi.");
+        if(!TKSC.Domain.Payments.WholeCourtBooking.CanReserve(session.Capacity,session.OccupiedPlaces))
+            return new(false,"WHOLE_COURT_UNAVAILABLE","Sân đã có người giữ chỗ.");
+        var result=await RegisterSessionAsync(userId,sessionId,session.Capacity,ct);
+        return result with { Quantity=session.Capacity,WholeCourt=true,OrderCode=TKSC.Domain.Payments.WholeCourtBooking.OrderPrefix+Guid.NewGuid().ToString("N") };
+    }
 
     public Task<RegisterSessionResult> RegisterSessionAsync(long userId, long sessionId, int quantity, CancellationToken cancellationToken)
     {

@@ -310,8 +310,9 @@ export default function PaymentPage({
                 </div>
                 {order.tickets.some(t => ["suspended","cancelled"].includes(norm(t.sessionStatus))) && <p className="payment-error">Buổi chơi gặp sự cố sân. Mở Vé của tôi để xem phương án xử lý.</p>}
                 <p className="checkout-code">Mã đơn: {order.orderCode}</p>
+                  {order.wholeCourt && <p className="checkout-message"><strong>Bao trọn một sân</strong> · Không cần điểm danh · {order.needsReferee ? 'Có yêu cầu trọng tài' : 'Không cần trọng tài'}. Hủy đơn sẽ hủy toàn bộ slot đã chọn.</p>}
                 <ul className="checkout-items">
-                  {order.tickets.filter(t => norm(t.status) !== "cancelled").map((t, i) => (
+                  {order.tickets.filter(t => norm(t.status) !== "cancelled").filter((t,i,all) => !order.wholeCourt || all.findIndex(o => o.sessionId === t.sessionId) === i).map((t, i) => (
                     <li key={t.id ?? i}>
                       <span>
                         <strong>{t.sportName || 'Vé'} · {t.courtName || 'Buổi chơi'}</strong>
@@ -320,7 +321,7 @@ export default function PaymentPage({
                         <small className="checkout-item-meta">{formatDate(t.sessionDate)} · {t.startTime?.slice(0,5)} – {t.endTime?.slice(0,5)}</small>
                         <small className="checkout-item-meta">{t.holderName}</small>
                       </span>
-                      {t.amountVnd != null && <span>{money(t.amountVnd)}</span>}
+                      {t.amountVnd != null && <span>{money(order.wholeCourt ? order.tickets.filter(o => o.sessionId === t.sessionId && norm(o.status) !== "cancelled").reduce((sum,o) => sum + o.amountVnd, 0) : t.amountVnd)}</span>}
                     </li>
                   ))}
                 </ul>
@@ -396,7 +397,7 @@ export default function PaymentPage({
 
               <aside className="payment-card checkout-summary">
                 <div className="summary-row">
-                  <span>Tạm tính ({order.tickets.length} vé)</span>
+                  <span>Tạm tính ({order.wholeCourt ? new Set(order.tickets.map(t => t.sessionId)).size : order.tickets.length} {order.wholeCourt ? 'slot' : 'vé'})</span>
                   <span>{money(order.totalAmount)}</span>
                 </div>
                 <div className="summary-row summary-total">

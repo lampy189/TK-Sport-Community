@@ -1,3 +1,4 @@
+import CourtSlotBooking from "./CourtSlotBooking";
 import { bookingSkillRange } from "../config/skillScale";
 import { DEFAULT_TIME_SLOTS } from "../config/sessionTimeSlots";
 import PaginatedList from './ui/PaginatedList';
@@ -127,6 +128,8 @@ function isSessionFull(s) {
 export function BrowseSessionsView({
   user,
   onSelectSession,
+  onPayment,
+  onLogin,
   onNavigate,
   initialSport = "ALL"
 }) {
@@ -396,6 +399,7 @@ export function BrowseSessionsView({
         </div>
       </section>
 
+      {selectedSessionType !== 'Remaining' && <CourtSlotBooking key={[selectedSport, selectedDate, selectedSlot].join('-')} sessions={sessions} loading={loading} error={error} user={user} onLogin={onLogin} onPayment={onPayment} onRefresh={loadSessions} />}
       {(selectedSessionType === 'ALL' || selectedSessionType === 'Remaining') && <LateEntryOffers sport={selectedSport} sessionIds={loading ? [] : displayedSessions.map(s => s.id)} showEmpty={selectedSessionType === "Remaining"} onSelectSession={onSelectSession} />}
       {selectedSessionType !== 'Remaining' && <>
       <div className="results-heading">

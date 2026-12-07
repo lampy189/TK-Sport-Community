@@ -73,6 +73,9 @@ internal static class WorkflowSql
                 JOIN dbo.sessions other ON other.id=t.session_id JOIN dbo.time_slots ot ON ot.id=other.time_slot_id
                 WHERE t.player_id=@player AND (t.ticket_code IS NULL OR t.ticket_code NOT LIKE 'GUEST-%') AND other.session_date=s.session_date AND ot.start_time<ts.end_time AND ot.end_time>ts.start_time
                 AND (LOWER(t.status) IN ('valid','paid','confirmed','checkedin') OR (LOWER(t.status) IN ('pending','reserved') AND o.expires_at>SYSDATETIMEOFFSET()))) THEN N'Trùng lịch với vé đang có.'
+              WHEN EXISTS(SELECT 1 FROM dbo.tickets t JOIN dbo.social_booking_orders o ON o.id=t.order_id
+                WHERE t.session_id=s.id AND o.order_code LIKE 'SBO-COURT-%' AND
+                (LOWER(t.status) IN ('valid','paid','confirmed','checkedin') OR (LOWER(t.status) IN ('pending','reserved') AND o.expires_at>SYSDATETIMEOFFSET()))) THEN N'Sân đã được bao trọn, không còn chỗ đăng ký.'
               WHEN (SELECT COUNT(*) FROM dbo.tickets t JOIN dbo.social_booking_orders o ON o.id=t.order_id WHERE t.session_id=s.id AND
                 (LOWER(t.status) IN ('valid','paid','confirmed','checkedin') OR (LOWER(t.status) IN ('pending','reserved') AND o.expires_at>SYSDATETIMEOFFSET())))>=CASE WHEN s.capacity>8 THEN 8 ELSE s.capacity END THEN N'Buổi chơi đã đủ người.'
               END
