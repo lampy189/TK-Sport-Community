@@ -64,7 +64,7 @@ public sealed class SkillAssessmentRepository(Sep490Context db, TimeProvider clo
     public Task<List<Rubric>> ActiveRubricListAsync(long sportId, CancellationToken ct) => Rubrics.Where(r => r.SportId == sportId && r.IsActive == true).ToListAsync(ct);
     public Task<bool> AssignedSessionSessionRefereesExistsAsync(long sessionId, long actorId, CancellationToken ct) => db.SessionReferees.AnyAsync(r => r.SessionId == sessionId && r.RefereeId == actorId, ct);
     public Task<Session?> AssignedSessionSessionsAsync(long sessionId, CancellationToken ct) => db.Sessions.Include(s => s.TimeSlot).SingleOrDefaultAsync(s => s.Id == sessionId, ct);
-    public Task<List<AssessmentAttendeeIdentity>> GetAttendeesTicketsListAsync(long sessionId, long actorId, CancellationToken ct) => db.Tickets.Where(t => t.SessionId == sessionId && (t.TicketCode == null || !t.TicketCode.StartsWith(GroupTicketCode.GuestPrefix)) && t.Status == "checkedin" && t.CheckedInBy != null && t.Order.Status == "paid" && t.Player.UserId != actorId).Select(t => new AssessmentAttendeeIdentity { PlayerId = t.PlayerId, FullName = t.Player.User.FullName }).Distinct().OrderBy(t => t.FullName).ToListAsync(ct);
+    public Task<List<AssessmentAttendeeIdentity>> GetAttendeesTicketsListAsync(long sessionId, long actorId, CancellationToken ct) => db.Tickets.Where(t => t.SessionId == sessionId && (t.TicketCode == null || !t.TicketCode.StartsWith(GroupTicketCode.GuestPrefix)) && t.Status == "checkedin" && t.CheckedInBy != null && t.Order.Status == "paid" && t.Player.UserId != actorId).Select(t => new AssessmentAttendeeIdentity { PlayerId = t.PlayerId, FullName = t.Player.User.FullName, AvatarUrl = t.Player.AvatarUrl }).Distinct().OrderBy(t => t.FullName).ToListAsync(ct);
     public Task<List<PlayerSportProfile>> GetAttendeesPlayerSportProfilesListAsync(CancellationToken ct, Session session, long[] ids) => db.PlayerSportProfiles.Where(p => ids.Contains(p.PlayerId) && p.SportId == session.SportId).ToListAsync(ct);
     public Task<List<Assessment>> GetAttendeesAssessmentsListAsync(long sessionId, long actorId, CancellationToken ct) => db.Assessments.Where(a => a.SessionId == sessionId && a.AssessorId == actorId && a.AssessmentType == "on_court").ToListAsync(ct);
     public Task<PlayerSportProfile?> OpenPlayerSportProfilesAsync(long playerId, CancellationToken ct, Session session) => db.PlayerSportProfiles.Include(p => p.Player).SingleOrDefaultAsync(p => p.PlayerId == playerId && p.SportId == session.SportId, ct);
@@ -73,21 +73,15 @@ public sealed class SkillAssessmentRepository(Sep490Context db, TimeProvider clo
     public Task<int> SaveAsync(CancellationToken ct) => db.SaveChangesAsync(ct);
     public Task<bool> CheckAttendanceTicketsExistsAsync(long sessionId, PlayerSportProfile profile, CancellationToken ct) => db.Tickets.AnyAsync(t => t.SessionId == sessionId && t.PlayerId == profile.PlayerId && (t.TicketCode == null || !t.TicketCode.StartsWith(GroupTicketCode.GuestPrefix)) && t.Status == "checkedin" && t.CheckedInBy != null && t.Order.Status == "paid", ct);
     public Task<Assessment?> LoadAsync(long id, CancellationToken ct) => Assessments.SingleOrDefaultAsync(a => a.Id == id, ct);
-    public Task<Assessment?> LatestPublishedObservationAsync(long profileId, long assessmentId, CancellationToken ct) =>
-        db.Assessments.AsNoTracking().Include(a => a.AssessmentScores).ThenInclude(s => s.Dimension)
-            .Where(a => a.PlayerSportProfileId == profileId && a.Id != assessmentId && a.SessionId != null
-                && a.AssessmentType == "on_court" && a.Status == "published")
-            .OrderByDescending(a => a.Session!.SessionDate)
-            .ThenByDescending(a => a.Session!.TimeSlot.StartTime)
-            .ThenByDescending(a => a.Id)
-            .FirstOrDefaultAsync(ct);
     public Task<Session> PublishSessionsAsync(CancellationToken ct, Assessment a) => db.Sessions.Include(s => s.TimeSlot).SingleAsync(s => s.Id == a.SessionId, ct);
     public Task<bool> PublishAssessmentsExistsAsync(CancellationToken ct, PlayerSportProfile profile, DateOnly observedDate, TimeOnly observedTime) => db.Assessments.AnyAsync(x => x.PlayerSportProfileId == profile.Id && x.Status == "published" && x.SessionId != null && (x.Session!.SessionDate > observedDate || (x.Session.SessionDate == observedDate && x.Session.TimeSlot.StartTime > observedTime)), ct);
-    public Task<Assessment?> PublishAssessmentsAsync(CancellationToken ct, Assessment a, PlayerSportProfile profile, DateOnly observedDate, TimeOnly observedTime) => db.Assessments.Where(x => x.PlayerSportProfileId == profile.Id && x.Id != a.Id && x.SessionId != a.SessionId && x.RubricId == a.RubricId && x.SessionId != null && (x.Session!.SessionDate < observedDate || (x.Session.SessionDate == observedDate && x.Session.TimeSlot.StartTime < observedTime)) && x.AssessmentType == "on_court" && x.TotalScore != null).OrderByDescending(x => x.Session!.SessionDate).ThenByDescending(x => x.Session!.TimeSlot.StartTime).ThenByDescending(x => x.Id).FirstOrDefaultAsync(ct);
-    public Task<bool> PublishPlayerRatingHistoriesExistsAsync(CancellationToken ct, PlayerSportProfile profile) => db.PlayerRatingHistories.Where(RatingPublicationRules.OfficialHistory).AnyAsync(h => h.PlayerSportProfileId == profile.Id, ct);
     public void AddPlayerRatingHistories(PlayerRatingHistory value) => db.PlayerRatingHistories.Add(value);
     public void AddAuditLogs(AuditLog value) => db.AuditLogs.Add(value);
+    public Task<string?> LatestAssessmentAuditPayloadAsync(long id, string action, CancellationToken ct) => db.AuditLogs.AsNoTracking()
+        .Where(log => log.EntityType == "Assessment" && log.EntityId == id && log.Action == action)
+        .OrderByDescending(log => log.Id)
+        .Select(log => log.NewValue)
+        .FirstOrDefaultAsync(ct);
     public Task<long?> RevisionAuditLogsMaxAsync(long id, CancellationToken ct) => db.AuditLogs.Where(l => l.EntityType == "Assessment" && l.EntityId == id).Select(l => (long? )l.Id).MaxAsync(ct);
-    public Task<string?> EvidenceAuditLogsAsync(long id, CancellationToken ct) => db.AuditLogs.Where(l => l.EntityType == "Assessment" && l.EntityId == id && l.Action == "assessment_saved").OrderByDescending(l => l.Id).Select(l => l.NewValue).FirstOrDefaultAsync(ct);
 
 }

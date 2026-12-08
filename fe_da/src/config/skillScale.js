@@ -14,9 +14,20 @@ export function skillTitle(code, fallback = "Chưa xếp hạng") {
   return skillLevel(code)?.title ?? fallback;
 }
 
+export function overallSkillLevel(score) {
+  const value = Number(score);
+  return Number.isInteger(value) && value >= 1 && value <= 10
+    ? skillLevels[Math.floor((value - 1) / 2)]
+    : undefined;
+}
+
+export function bookingSkillTitle(code, fallback = "Mọi trình độ") {
+  return bookingSkillLevel(code)?.title ?? fallback;
+}
+
 export function bookingSkillLevel(code) {
   const value = String(code ?? "").trim();
-  if (/^(?:[1-9]|10)$/.test(value)) return skillLevels[Math.floor((Number(value) - 1) / 2)];
+  if (/^(?:[1-9]|10)$/.test(value)) return overallSkillLevel(value);
   return skillLevel(value);
 }
 
@@ -40,7 +51,7 @@ export function skillScore(score) {
 
 export function skillBandFromScore(score) {
   const value = skillScore(score);
-  return value == null ? null : skillLevels[Math.floor((value - 1) / 2)].code;
+  return overallSkillLevel(value)?.code ?? null;
 }
 
 export function formatSkillScore(score) {

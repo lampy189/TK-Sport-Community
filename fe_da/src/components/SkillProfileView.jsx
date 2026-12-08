@@ -1,10 +1,6 @@
 import { formatSkillScore, skillScore, skillBandFromScore, skillLevels, skillTitle } from "../config/skillScale";
 import PaginatedList from './ui/PaginatedList';
-import { detailedCriterionPoints, formatCriterionPoints } from "../pages/skill/criterionPoints";
-import {
-  DIMENSION_ANCHORS,
-  parseSubSkillEvidence,
-} from "../pages/skill/dimensionAnchors";
+import OverallSkillScoreField from './ui/OverallSkillScoreField';
 import { useEffect, useMemo, useRef, useState } from "react";
 import SkillReviews from "../pages/skill/SkillReviews";
 import {
@@ -25,46 +21,6 @@ import {
 import { api } from "../api";
 import "../styles/skill-profile.css";
 
-/**
- * Mô tả tự đánh giá theo cảm nhận thực tế trên sân (không lộ mức điểm hay công thức cộng điểm).
- */
-
-
-// Alias D1..D5 from LamNV's badminton-pilot-r1 rubric to the 5 Badminton anchors
-DIMENSION_ANCHORS.D1 = DIMENSION_ANCHORS.BM_SERVE_NET;
-DIMENSION_ANCHORS.D2 = DIMENSION_ANCHORS.BM_CLEAR_BACKHAND;
-DIMENSION_ANCHORS.D3 = DIMENSION_ANCHORS.BM_SMASH_DEFENSE;
-DIMENSION_ANCHORS.D4 = DIMENSION_ANCHORS.BM_FOOTWORK;
-DIMENSION_ANCHORS.D5 = DIMENSION_ANCHORS.BM_DOUBLES;
-
-const SCORE_LEVEL_META = {
-  0: {
-    tag: "Mức 0/4 · Chưa ổn định (0đ)",
-    surveyTag: "Mức 1 — Mới làm quen",
-    shortLabel: "Chưa ổn định",
-  },
-  1: {
-    tag: "Mức 1/4 · Cơ bản an toàn (5đ)",
-    surveyTag: "Mức 2 — Cơ bản",
-    shortLabel: "Cơ bản an toàn",
-  },
-  2: {
-    tag: "Mức 2/4 · Ổn định phong trào (10đ)",
-    surveyTag: "Mức 3 — Ổn định",
-    shortLabel: "Ổn định phong trào",
-  },
-  3: {
-    tag: "Mức 3/4 · Chủ động & Biến hóa (15đ)",
-    surveyTag: "Mức 4 — Chủ động",
-    shortLabel: "Chủ động & Biến hóa",
-  },
-  4: {
-    tag: "Mức 4/4 · Kiểm soát nâng cao (20đ)",
-    surveyTag: "Mức 5 — Thành thạo cao",
-    shortLabel: "Kiểm soát nâng cao",
-  },
-};
-
 function isOnCourtType(type, role) {
   const normType = String(type || "")
     .toLowerCase()
@@ -83,86 +39,6 @@ function ScoreChange({ current, previous, unit = "điểm" }) {
       {delta !== 0 && ` ${formatCriterionPoints(Math.abs(delta))} ${unit}`}
     </span>
   );
-}
-
-function getNormalizedDimensionAnchor(dimCode, sportId = 1, index = 0) {
-  const fallbackCodes =
-    sportId === 2
-      ? [
-          "PK_SERVE_RETURN",
-          "PK_THIRD_SHOT",
-          "PK_DINK_NVZ",
-          "PK_VOLLEY_RESET",
-          "PK_DOUBLES_STRATEGY",
-        ]
-      : [
-          "BM_SERVE_NET",
-          "BM_CLEAR_BACKHAND",
-          "BM_SMASH_DEFENSE",
-          "BM_FOOTWORK",
-          "BM_DOUBLES",
-        ];
-
-  const resolvedCode =
-    dimCode && DIMENSION_ANCHORS[dimCode]
-      ? dimCode
-      : fallbackCodes[index % 5];
-
-  const raw = DIMENSION_ANCHORS[resolvedCode] || null;
-
-  const observations =
-    raw?.refereeObservation ||
-    raw?.observations ||
-    raw?.subtitle ||
-    "Trọng tài quan sát kỹ thuật thực tế, độ ổn định và khả năng xử lý tình huống trong trận đấu.";
-
-  const rawLevels = Array.isArray(raw?.levels) ? raw.levels : [0, 1, 2, 3, 4];
-
-  const levels = [0, 1, 2, 3, 4].map((score) => {
-    const item = rawLevels[score];
-    const meta = SCORE_LEVEL_META[score] || SCORE_LEVEL_META[2];
-    if (typeof item === "string") {
-      const cleanedDesc = item.replace(/^\s*\d+\s*[-–:]\s*/, "").trim();
-      return {
-        score,
-        weightedPoints: score * 5,
-        tag: meta.tag,
-        surveyTag: meta.surveyTag,
-        shortLabel: meta.shortLabel,
-        desc: cleanedDesc || item,
-        rawLabel: item,
-      };
-    }
-    if (item && typeof item === "object") {
-      const s = Number(item.score ?? score);
-      const m = SCORE_LEVEL_META[s] || meta;
-      return {
-        score: s,
-        weightedPoints: s * 5,
-        tag: item.tag || m.tag,
-        surveyTag: item.surveyTag || item.tag || m.surveyTag,
-        shortLabel: m.shortLabel,
-        desc: item.desc || "Mô tả tiêu chí kỹ năng trên sân.",
-        rawLabel: `${s} - ${item.desc || ""}`,
-      };
-    }
-    return {
-      score,
-      weightedPoints: score * 5,
-      tag: meta.tag,
-      surveyTag: meta.surveyTag,
-      shortLabel: meta.shortLabel,
-      desc: "Mô tả cảm nhận và mức độ thực hiện kỹ năng trên sân.",
-      rawLabel: `${score} - ${meta.shortLabel}`,
-    };
-  });
-
-  return {
-    code: resolvedCode,
-    observations,
-    subtitle: observations,
-    levels,
-  };
 }
 
 function getSportNameVi(sportId, sportName) {
@@ -241,7 +117,6 @@ function formatSessionInfo(item) {
 
 export default function SkillProfileView({ onBrowseSport, initialSurveySportId }) {
   const [overview, setOverview] = useState(null);
-  const [rubrics, setRubrics] = useState([]);
   const [officialResults, setOfficialResults] = useState({ 1: [], 2: [] });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -258,13 +133,11 @@ export default function SkillProfileView({ onBrowseSport, initialSurveySportId }
   }, [initialSurveySportId, loading]);
 
   // Survey state: map of dimension.id -> score (0..4)
-  const [surveyAnswers, setSurveyAnswers] = useState({});
-  const [experienceText, setExperienceText] = useState("6 tháng - 2 năm");
-  const [frequencyText, setFrequencyText] = useState("2 - 3 buổi / tuần");
+  const [overallScore, setOverallScore] = useState("");
+  const [surveyError, setSurveyError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [submitBanner, setSubmitBanner] = useState(null);
   const [selectedAssessmentId, setSelectedAssessmentId] = useState(null);
-  const [expandedDimIds, setExpandedDimIds] = useState({});
 
   useEffect(() => {
     loadData();
@@ -302,13 +175,11 @@ export default function SkillProfileView({ onBrowseSport, initialSurveySportId }
     setLoading(true);
     setError(null);
     try {
-      const [rubricList, myData, offBm, offPk] = await Promise.all([
-        api.getSkillRubrics(),
+      const [myData, offBm, offPk] = await Promise.all([
         api.getMySkillProfiles(),
         api.getMyOfficialSkillResults(1),
         api.getMyOfficialSkillResults(2),
       ]);
-      setRubrics(Array.isArray(rubricList) ? rubricList : []);
       setOverview(myData);
       setOfficialResults({
         1: Array.isArray(offBm) ? offBm : [],
@@ -325,55 +196,21 @@ export default function SkillProfileView({ onBrowseSport, initialSurveySportId }
     return overview?.profiles?.find((p) => p.sportId === selectedSportId) ?? null;
   }, [overview, selectedSportId]);
 
-  const activeRubric = useMemo(() => {
-    if (activeProfile?.activeRubric) return activeProfile.activeRubric;
-    return rubrics.find((r) => r.sportId === selectedSportId) || null;
-  }, [activeProfile, rubrics, selectedSportId]);
-
   useEffect(() => {
     setSelectedAssessmentId(null);
+    setOverallScore("");
+    setSurveyError("");
   }, [selectedSportId]);
-
-  useEffect(() => {
-    if (!activeRubric?.dimensions) return;
-    const initial = {};
-    const existingScores = activeProfile?.latestAssessment?.scores || [];
-    activeRubric.dimensions.forEach((dim) => {
-      const dimId = dim.id ?? dim.dimensionId;
-      const dimCode = dim.code ?? dim.dimensionCode;
-      const found = existingScores.find(
-        (s) => s.dimensionId === dimId || s.dimensionCode === dimCode,
-      );
-      initial[dimId] =
-        found != null
-          ? Math.round(Number(found.score ?? found.rawScore ?? 2))
-          : 2;
-    });
-    setSurveyAnswers(initial);
-  }, [selectedSportId, activeRubric, activeProfile]);
 
   async function handleSurveySubmit(e) {
     e.preventDefault();
-    if (!activeRubric?.dimensions?.length) return;
     setSubmitting(true);
     setSubmitBanner(null);
+    setSurveyError("");
     try {
-      let sum = 0;
-      const answers = activeRubric.dimensions.map((dim) => {
-        const dimId = dim.id ?? dim.dimensionId;
-        const val = Number(surveyAnswers[dimId] ?? 2);
-        sum += val;
-        return {
-          dimensionId: dimId,
-          score: val,
-        };
-      });
-
       const res = await api.submitSkillSurvey({
         sportId: selectedSportId,
-        answers,
-        experienceContext: experienceText,
-        frequencyContext: frequencyText,
+        overallScore: Number(overallScore),
       });
 
       const updatedProfile = res?.profile || res?.updatedProfile || res;
@@ -392,7 +229,6 @@ export default function SkillProfileView({ onBrowseSport, initialSurveySportId }
         await loadData();
       }
 
-      const fallbackScore = Math.round(sum * 5);
       const sportNameVi = getSportNameVi(
         selectedSportId,
         updatedProfile?.sportName,
@@ -400,12 +236,12 @@ export default function SkillProfileView({ onBrowseSport, initialSurveySportId }
       setSubmitBanner({
         sportId: selectedSportId,
         sportNameVi,
-        band: updatedProfile?.currentBand || skillBandFromScore(fallbackScore),
-        score: updatedProfile?.currentScore ?? fallbackScore,
+        band: updatedProfile?.currentBand,
+        score: updatedProfile?.currentScore,
       });
       setShowSurveyForm(false);
     } catch (err) {
-      alert(err.message || "Không thể lưu kết quả khảo sát.");
+      setSurveyError(err.message || "Không thể lưu kết quả tự đánh giá.");
     } finally {
       setSubmitting(false);
     }
@@ -485,8 +321,6 @@ export default function SkillProfileView({ onBrowseSport, initialSurveySportId }
     ?? previousHistory?.newScore ?? null;
   const previousBand = displayedHistory?.oldBand ?? displayedAssessment?.oldBand
     ?? previousHistory?.newBand ?? null;
-  const canCompareDimensions = Boolean(previousAssessment && displayedAssessment
-    && Number(previousAssessment.rubricId) === Number(displayedAssessment.rubricId));
 
   const isPickleball = selectedSportId === 2;
   const activeSportNameVi = getSportNameVi(
@@ -758,7 +592,7 @@ export default function SkillProfileView({ onBrowseSport, initialSurveySportId }
       </div>
 
       {/* 3A. Self-Assessment Survey Section (Active for New Player OR Locked Notice once Rated/Surveyed) */}
-      {showSurveyForm && activeRubric && (
+      {showSurveyForm && (
         <section
           className={`sp-survey-section ${isPickleball ? "is-pickleball" : ""}`}
           aria-label="Khảo sát tự đánh giá trình độ ban đầu"
@@ -840,106 +674,9 @@ export default function SkillProfileView({ onBrowseSport, initialSurveySportId }
               </div>
 
               <form onSubmit={handleSurveySubmit} className="sp-survey-form">
-                {/* Playing Context Questions */}
-                <div className="sp-context-grid">
-                  <div className="sp-context-field">
-                    <label>Thời gian bạn đã chơi {activeSportNameVi}</label>
-                    <select
-                      value={experienceText}
-                      onChange={(e) => setExperienceText(e.target.value)}
-                    >
-                      <option value="Mới bắt đầu (< 3 tháng)">
-                        Mới bắt đầu (&lt; 3 tháng)
-                      </option>
-                      <option value="3 - 6 tháng">Từ 3 – 6 tháng</option>
-                      <option value="6 tháng - 2 năm">
-                        Từ 6 tháng – 2 năm
-                      </option>
-                      <option value="2 - 4 năm (Phong trào thường xuyên)">
-                        Từ 2 – 4 năm (Chơi thường xuyên)
-                      </option>
-                      <option value="Trên 4 năm / Từng thi đấu giải CLB">
-                        Trên 4 năm / Từng giao lưu giải CLB
-                      </option>
-                    </select>
-                  </div>
-                  <div className="sp-context-field">
-                    <label>Tần suất ra sân trung bình</label>
-                    <select
-                      value={frequencyText}
-                      onChange={(e) => setFrequencyText(e.target.value)}
-                    >
-                      <option value="1 buổi / tuần hoặc ít hơn">
-                        1 buổi / tuần hoặc ít hơn
-                      </option>
-                      <option value="2 - 3 buổi / tuần">
-                        2 – 3 buổi / tuần
-                      </option>
-                      <option value="4+ buổi / tuần">4+ buổi / tuần</option>
-                    </select>
-                  </div>
-                </div>
-
-                {/* 5 Intuitive Questions */}
-                <div className="sp-questions-list">
-                  {activeRubric.dimensions.map((dim, idx) => {
-                    const dimId = dim.id ?? dim.dimensionId;
-                    const dimCode = dim.code ?? dim.dimensionCode;
-                    const anchorInfo = getNormalizedDimensionAnchor(
-                      dimCode,
-                      selectedSportId,
-                      idx,
-                    );
-                    const selectedVal = Number(surveyAnswers[dimId] ?? 2);
-
-                    return (
-                      <div key={dimId} className="sp-question-card">
-                        <div className="sp-question-head">
-                          <div>
-                            <span className="sp-q-index">
-                              Tiêu chí {idx + 1} / 5
-                            </span>
-                            <h3>{dim.name}</h3>
-                            <p>{anchorInfo.subtitle}</p>
-                          </div>
-                        </div>
-
-                        <div className="sp-level-options">
-                          {anchorInfo.levels.map((lvl) => {
-                            const checked = selectedVal === lvl.score;
-                            return (
-                              <label
-                                key={lvl.score}
-                                className={`sp-level-option ${
-                                  checked ? "is-checked" : ""
-                                }`}
-                              >
-                                <input
-                                  type="radio"
-                                  name={`dim-${dimId}`}
-                                  value={lvl.score}
-                                  checked={checked}
-                                  onChange={() =>
-                                    setSurveyAnswers((prev) => ({
-                                      ...prev,
-                                      [dimId]: lvl.score,
-                                    }))
-                                  }
-                                />
-                                <div className="sp-level-top">
-                                  <span className="sp-level-tag">
-                                    {lvl.surveyTag || lvl.tag}
-                                  </span>
-                                </div>
-                                <p className="sp-level-desc">{lvl.desc}</p>
-                              </label>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
+                <OverallSkillScoreField label="Điểm tự đánh giá (1–10)" value={overallScore}
+                  onChange={setOverallScore} disabled={submitting} />
+                {surveyError && <p role="alert">{surveyError}</p>}
 
                 {/* Clean Submit Footer */}
                 <div className="sp-survey-footer">
@@ -964,7 +701,7 @@ export default function SkillProfileView({ onBrowseSport, initialSurveySportId }
                     <button
                       type="submit"
                       className="button button-primary"
-                      disabled={submitting}
+                      disabled={submitting || !overallScore}
                     >
                       <Sparkles size={16} />
                       {submitting
@@ -979,23 +716,21 @@ export default function SkillProfileView({ onBrowseSport, initialSurveySportId }
         </section>
       )}
 
-      {/* 3B. Latest 5-Dimension Skill Evaluation Result & History */}
       <div className="sp-main-grid">
         <section
           className={`sp-panel sp-result-panel ${
             isPickleball ? "is-pickleball" : ""
           }`}
-          aria-label="Kết quả chấm điểm 5 tiêu chí gần nhất"
+          aria-label="Kết quả đánh giá trình độ"
         >
           <div className="sp-panel-head">
             <div>
               <span className="sp-eyebrow-sm">
                 KẾT QUẢ &amp; TIẾN BỘ KỸ NĂNG
               </span>
-              <h2>Bảng điểm 5 Tiêu chí · {activeSportNameVi}</h2>
+              <h2>Điểm trình độ · {activeSportNameVi}</h2>
               <p className="sp-subtext">
-                Xem điểm và mức tăng giảm so với lần trước. Mở từng tiêu chí
-                để xem chỉ số kỹ thuật và nhận xét của Trọng tài.
+                Xem điểm tổng và thay đổi so với lần đánh giá trước.
               </p>
             </div>
           </div>
@@ -1102,12 +837,6 @@ export default function SkillProfileView({ onBrowseSport, initialSurveySportId }
                             </>
                           )}
                         </span>
-                        {displayedAssessment.rubricVersion && (
-                          <span className="sp-rubric-version-chip">
-                            Rubric: {displayedAssessment.rubricName} (
-                            {displayedAssessment.rubricVersion})
-                          </span>
-                        )}
                       </div>
 
                       <h4>
@@ -1122,21 +851,16 @@ export default function SkillProfileView({ onBrowseSport, initialSurveySportId }
                           Buổi chơi đánh giá: <strong>{sessInfo}</strong>
                         </p>
                       )}
+                      {displayedAssessment.comment && (
+                        <div className="sp-referee-comment">
+                          <strong>Nhận xét của trọng tài</strong>
+                          <p>{displayedAssessment.comment}</p>
+                        </div>
+                      )}
                       {evaluatedTime && (
                         <p>
                           Thời điểm ghi nhận: <strong>{evaluatedTime}</strong>
                         </p>
-                      )}
-                      {displayedAssessment.publishReason && (
-                        <div className="sp-publish-reason-box">
-                          <strong>Kết luận công bố từ Trọng tài:</strong>{" "}
-                          <span>
-                            {displayedAssessment.publishReason ===
-                            "Published complete on-court observation"
-                              ? "Đã hoàn tất quan sát thực tế cả 5 tiêu chí kỹ thuật trên sân và công bố điểm trình độ chính thức."
-                              : displayedAssessment.publishReason}
-                          </span>
-                        </div>
                       )}
                     </div>
 
@@ -1160,353 +884,6 @@ export default function SkillProfileView({ onBrowseSport, initialSurveySportId }
                 );
               })()}
 
-              {/* 5 Dimensions Progress Breakdown */}
-              <div className="sp-dimensions-list">
-                {(() => {
-                  const isRef = isOnCourtType(
-                    displayedAssessment.assessmentType,
-                    displayedAssessment.assessorRole,
-                  );
-                  const scoredRows = displayedAssessment.scores || [];
-                  const rubricDims = activeRubric?.dimensions || [];
-                  const criteriaList =
-                    scoredRows.length > 0
-                      ? scoredRows.map((s, idx) => {
-                          const matchedRubricDim = rubricDims.find(
-                            (d) =>
-                              (d.id ?? d.dimensionId) === s.dimensionId ||
-                              (d.code ?? d.dimensionCode) ===
-                                (s.dimensionCode ?? s.code),
-                          );
-                          return {
-                            id: s.dimensionId ?? matchedRubricDim?.id ?? idx + 1,
-                            code:
-                              s.dimensionCode ??
-                              s.code ??
-                              matchedRubricDim?.code ??
-                              `D${idx + 1}`,
-                            name:
-                              s.dimensionName ??
-                              s.name ??
-                              matchedRubricDim?.name ??
-                              `Tiêu chí ${idx + 1}`,
-                            weightPercent:
-                              s.weightPercent ??
-                              matchedRubricDim?.weightPercent ??
-                              20,
-                            scoreRow: s,
-                          };
-                        })
-                      : rubricDims.map((d, idx) => ({
-                          id: d.id ?? d.dimensionId ?? idx + 1,
-                          code: d.code ?? d.dimensionCode ?? `D${idx + 1}`,
-                          name: d.name ?? d.dimensionName ?? `Tiêu chí ${idx + 1}`,
-                          weightPercent: d.weightPercent ?? 20,
-                          scoreRow: null,
-                        }));
-
-                  return criteriaList.map((crit, idx) => {
-                    const dimId = crit.id;
-                    const dimCode = crit.code;
-                    const scoreRow = crit.scoreRow;
-                    const rawScore =
-                      scoreRow != null
-                        ? Math.round(
-                            Number(scoreRow.score ?? scoreRow.rawScore ?? 0),
-                          )
-                        : 0;
-                    const weightedPts = detailedCriterionPoints(scoreRow) ?? 0;
-                    const pct = Math.min(
-                      100,
-                      Math.max(0, (weightedPts / 20) * 100),
-                    );
-                    const anchorInfo = getNormalizedDimensionAnchor(
-                      dimCode,
-                      selectedSportId,
-                      idx,
-                    );
-                    const achievedAnchor =
-                      anchorInfo.levels.find((l) => l.score === rawScore) ||
-                      anchorInfo.levels[0];
-                    const nextAnchor =
-                      rawScore < 4
-                        ? anchorInfo.levels.find(
-                            (l) => l.score === rawScore + 1,
-                          )
-                        : null;
-                    const refereeEvidence = scoreRow?.evidence
-                      ? String(scoreRow.evidence).trim()
-                      : "";
-                    const parsedSub = parseSubSkillEvidence(
-                      anchorInfo.code || dimCode,
-                      refereeEvidence,
-                      rawScore,
-                    );
-                    const previousRow = canCompareDimensions
-                      ? previousAssessment.scores?.find((s) =>
-                          Number(s.dimensionId) === Number(dimId)
-                          || s.dimensionCode === dimCode)
-                      : null;
-                    const previousRaw = previousRow?.score ?? previousRow?.rawScore ?? null;
-                    const previousPoints = detailedCriterionPoints(previousRow);
-                    const previousSub = previousRow
-                      ? parseSubSkillEvidence(anchorInfo.code || dimCode, previousRow.evidence, previousRaw)
-                      : null;
-                    const isExpanded = Boolean(expandedDimIds[dimId]);
-
-                    return (
-                      <div key={dimId} className="sp-dimension-item">
-                        <div className="sp-dim-header">
-                          <div className="sp-dim-title-wrap">
-                            <div className="sp-dim-meta-row">
-                              <span className="sp-dim-code">
-                                Tiêu chí {idx + 1} / 5 · {dimCode}
-                              </span>
-                              <span className="sp-dim-weight-pill">
-                                Trọng số {crit.weightPercent}%
-                              </span>
-                              <span className="sp-dim-avg10-pill">
-                                {parsedSub.hasRecordedSliders
-                                  ? `TB 4 chỉ số: ${parsedSub.avg10}/10`
-                                  : "Chưa ghi nhận điểm thành phần"}
-                              </span>
-                            </div>
-                            <h4>{crit.name}</h4>
-                          </div>
-                          <div className="sp-dim-numbers">
-                            <span className="sp-dim-raw-badge">
-                              Điểm chi tiết
-                            </span>
-                            <strong>{formatCriterionPoints(weightedPts)} / 20 điểm</strong>
-                            {previousPoints != null && (
-                              <>
-                                <span className="sp-previous-value">Lần trước: {formatCriterionPoints(previousPoints)}/20</span>
-                                <ScoreChange current={weightedPts} previous={previousPoints} />
-                              </>
-                            )}
-                          </div>
-                        </div>
-
-                        {/* Visual 0..4 Scale & Bar */}
-                        <div className="sp-dim-bar">
-                          <div
-                            className="sp-dim-bar-fill"
-                            style={{ width: `${pct}%` }}
-                          />
-                          {previousPoints != null && (
-                            <span className="sp-previous-marker"
-                              style={{ left: `${Math.min(100, Math.max(0, previousPoints / 20 * 100))}%` }}
-                              title={`Lần trước: ${formatCriterionPoints(previousPoints)}/20`}
-                              aria-label={`Lần trước: ${formatCriterionPoints(previousPoints)}/20`} />
-                          )}
-                        </div>
-                        <div className="sp-dim-point-scale" aria-hidden="true">
-                          <span>0</span><span>10</span><span>20</span>
-                        </div>
-
-                        {!canCompareDimensions && previousTotal != null && (
-                          <p className="sp-comparison-note">Chưa có bảng điểm lần trước cùng bộ tiêu chí để so sánh từng kỹ năng.</p>
-                        )}
-                        <details className="sp-result-details" key={displayedAssessment.id}>
-                          <summary>Xem chỉ số chi tiết &amp; nhận xét</summary>
-                        {/* What the Referee Observes on Court */}
-                        {anchorInfo.observations && (
-                          <div className="sp-dim-observation-guide">
-                            <strong>Trọng tâm quan sát trên sân:</strong>{" "}
-                            <span>{anchorInfo.observations}</span>
-                          </div>
-                        )}
-
-                        {/* 4 Quantitative Sub-skill Progress Bars (0–10) */}
-                        {parsedSub.hasRecordedSliders && parsedSub.subSkillList?.length > 0 && (
-                          <div className="sp-subskills-panel">
-                            <div className="sp-subskills-panel-head">
-                              <strong>
-                                {isRef
-                                  ? "4 Chỉ số kỹ thuật thành phần do Trọng tài chấm (Thang 0 – 10)"
-                                  : "4 Chỉ số kỹ thuật thành phần quy chiếu (Thang 0 – 10)"}
-                              </strong>
-                              <span>
-                                Trung bình: <b>{parsedSub.avg10}/10</b> ·{" "}
-                                <b>{formatCriterionPoints(weightedPts)}/20 điểm</b>
-                              </span>
-                            </div>
-                            <div className="sp-subskills-grid">
-                              {parsedSub.subSkillList.map((sub) => {
-                                const oldValue = previousSub?.hasRecordedSliders
-                                  ? previousSub.subSkillMap[sub.code] : null;
-                                return (
-                                <div
-                                  key={sub.code}
-                                  className="sp-subskill-card"
-                                >
-                                  <div className="sp-subskill-top">
-                                    <div>
-                                      <strong className="sp-subskill-name">
-                                        {sub.name}
-                                      </strong>
-                                      {sub.unit && (
-                                        <span className="sp-subskill-unit">
-                                          Đo lường: {sub.unit}
-                                        </span>
-                                      )}
-                                    </div>
-                                    <div className="sp-subskill-badges">
-                                      <span
-                                        className={`sp-subskill-tier is-tier-${sub.tierInfo.level0to4}`}
-                                      >
-                                        {sub.tierInfo.label}
-                                      </span>
-                                      <strong className="sp-subskill-score">
-                                        {sub.value10}/10
-                                      </strong>
-                                    </div>
-                                  </div>
-                                  <div className="sp-subskill-bar">
-                                    <div
-                                      className={`sp-subskill-bar-fill is-tier-${sub.tierInfo.level0to4}`}
-                                      style={{
-                                        width: `${sub.value10 * 10}%`,
-                                      }}
-                                    />
-                                    {oldValue != null && <span className="sp-previous-marker"
-                                      style={{ left: `${oldValue * 10}%` }}
-                                      title={`Lần trước: ${oldValue}/10`} aria-label={`Lần trước: ${oldValue}/10`} />}
-                                  </div>
-                                  {oldValue != null && <div className="sp-subskill-change">
-                                    <span className="sp-previous-value">Lần trước: {oldValue}/10</span>
-                                    <ScoreChange current={sub.value10} previous={oldValue} />
-                                  </div>}
-                                  <p className="sp-subskill-desc">
-                                    {sub.tierDesc}
-                                  </p>
-                                </div>
-                              );})}
-                            </div>
-
-                            {(parsedSub.strengthText ||
-                              parsedSub.weaknessText) && (
-                              <div className="sp-subskills-insights">
-                                {parsedSub.strengthText && (
-                                  <div className="sp-insight-chip is-strength">
-                                    <strong>Điểm mạnh nổi bật:</strong>{" "}
-                                    <span>{parsedSub.strengthText}</span>
-                                  </div>
-                                )}
-                                {parsedSub.weaknessText && (
-                                  <div className="sp-insight-chip is-weakness">
-                                    <strong>Kỹ năng cần ưu tiên rèn thêm:</strong>{" "}
-                                    <span>{parsedSub.weaknessText}</span>
-                                  </div>
-                                )}
-                              </div>
-                            )}
-                          </div>
-                        )}
-
-                        {/* Meaning of Achieved Score Level */}
-                        {achievedAnchor && (
-                          <div className="sp-dim-achieved-box">
-                            <div className="sp-dim-achieved-head">
-                              <CheckCircle2 size={16} />
-                              <strong>
-                                Ý nghĩa mức điểm tổng hợp ({achievedAnchor.tag}):
-                              </strong>
-                            </div>
-                            <p className="sp-dim-achieved-desc">
-                              {achievedAnchor.desc}
-                            </p>
-                            {nextAnchor && (
-                              <p className="sp-dim-next-target">
-                                <strong>
-                                  Mục tiêu lên Mức {rawScore + 1}/4 (
-                                  {nextAnchor.weightedPoints}đ):
-                                </strong>{" "}
-                                {nextAnchor.desc}
-                              </p>
-                            )}
-                          </div>
-                        )}
-
-                        {/* Referee Observation / Comment (Synced from AssessmentPage.jsx) */}
-                        <div
-                          className={`sp-referee-comment-box ${
-                            refereeEvidence ? "has-custom-note" : ""
-                          }`}
-                        >
-                          <div className="sp-referee-comment-head">
-                            <ShieldCheck size={16} />
-                            <strong>
-                              {isRef
-                                ? `Nhận xét & Bằng chứng quan sát của Trọng tài (${displayedAssessment.assessorName || "Trọng tài"}):`
-                                : "Ghi chú đánh giá tiêu chí:"}
-                            </strong>
-                          </div>
-                          {parsedSub.customNote && (
-                            <p className="sp-referee-custom-note">
-                              <strong>Ghi chú trực tiếp trên sân:</strong> “
-                              {parsedSub.customNote}”
-                            </p>
-                          )}
-                          {!parsedSub.customNote && <p>
-                            {isRef ? "Trọng tài chưa ghi nhận xét riêng cho tiêu chí này."
-                              : "Kết quả từ khảo sát tự đánh giá ban đầu."}
-                          </p>}
-                          {!parsedSub.hasRecordedSliders && <p>
-                            Lần đánh giá này chưa lưu điểm riêng cho 4 chỉ số thành phần.
-                          </p>}
-                        </div>
-
-                        {/* Expandable 5-Level Anchor Scale Reference */}
-                        <div className="sp-dim-scale-toggle-wrap">
-                          <button
-                            type="button"
-                            className="sp-dim-scale-toggle-btn"
-                            onClick={() =>
-                              setExpandedDimIds((prev) => ({
-                                ...prev,
-                                [dimId]: !prev[dimId],
-                              }))
-                            }
-                          >
-                            {isExpanded
-                              ? "Ẩn bảng mô tả 5 mức điểm (0 → 4)"
-                              : "Xem đầy đủ ý nghĩa 5 mức điểm của tiêu chí này (0 → 4)"}
-                          </button>
-                          {isExpanded && (
-                            <div className="sp-dim-all-levels">
-                              {anchorInfo.levels.map((lvl) => {
-                                const isHit = lvl.score === rawScore;
-                                return (
-                                  <div
-                                    key={lvl.score}
-                                    className={`sp-dim-level-row ${
-                                      isHit ? "is-hit" : ""
-                                    }`}
-                                  >
-                                    <span className="sp-dim-level-badge">
-                                      Mức {lvl.score}/4 ({lvl.weightedPoints}đ)
-                                    </span>
-                                    <span className="sp-dim-level-text">
-                                      {lvl.desc}
-                                    </span>
-                                    {isHit && (
-                                      <span className="sp-dim-level-current-tag">
-                                        Đạt mức này
-                                      </span>
-                                    )}
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          )}
-                        </div>
-                        </details>
-                      </div>
-                    );
-                  });
-                })()}
-              </div>
             </>
           )}
 
@@ -1664,8 +1041,8 @@ export default function SkillProfileView({ onBrowseSport, initialSurveySportId }
                             onClick={() => setSelectedAssessmentId(itemAssId)}
                           >
                             {isViewingThis
-                              ? "✓ Đang hiển thị chi tiết 5 tiêu chí bên trái"
-                              : "Xem chi tiết điểm & nhận xét 5 tiêu chí →"}
+                              ? "✓ Đang hiển thị lần đánh giá này"
+                              : "Xem điểm lần đánh giá này →"}
                           </button>
                         </div>
                       )}

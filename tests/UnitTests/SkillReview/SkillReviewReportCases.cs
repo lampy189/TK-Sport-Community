@@ -52,13 +52,13 @@ public sealed class SkillReviewReportCases(ITestOutputHelper output)
     public void UTC014_RejectsSuspendedSession() => Future("suspended", 1, 18, 0, 409);
 
     [Fact]
-    public void UTC015_Accepts75() => Score(75);
+    public void UTC015_Accepts8() => Score(8, 75);
 
     [Fact]
-    public void UTC016_Accepts60() => Score(60);
+    public void UTC016_Accepts1() => Score(1, 5);
 
     [Fact]
-    public void UTC017_Accepts100() => Score(100);
+    public void UTC017_Accepts10() => Score(10, 95);
 
     private static string FormatReason(string? value) => value is { Length: >= 2000 }
         ? $"string('x', {value.Length})"
@@ -84,8 +84,8 @@ public sealed class SkillReviewReportCases(ITestOutputHelper output)
             "void", expectedStatus, () => { SkillReviewRules.Future(session, now); return "void"; });
     }
 
-    private void Score(short score) => Check("SkillReviewRules.CorrectedScore", $"score={score}",
-        score.ToString(), null, () => SkillReviewRules.CorrectedScore(score).ToString());
+    private void Score(short score, short expectedStoredScore) => Check("SkillReviewRules.CorrectedScore", $"score={score}",
+        expectedStoredScore.ToString(), null, () => SkillReviewRules.CorrectedScore(score).ToString());
 
     private void Check(string method, string input, string expected, int? status, Func<string> action, Func<string?, string>? format = null)
     {

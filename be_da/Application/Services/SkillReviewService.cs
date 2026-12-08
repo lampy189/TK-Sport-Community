@@ -123,8 +123,7 @@ public sealed class SkillReviewService(ISkillReviewRepository repository, TimePr
         {
             var events = await Events("RatingAppeal", row.Id, role != "player", ct);
             var history = await repository.AppealsPlayerRatingHistoriesListAsync(ct, row);
-            var evidence = role == "player" ? null : await repository.AppealsAuditLogsAsync(ct, row);
-            result.Add(new { row.Id, row.AssessmentId, row.Status, row.Player, row.Sport, row.CurrentScore, row.CurrentBand, DisputedScore = events.FirstOrDefault()?.Score ?? row.DisputedScore, DisputedBand = events.FirstOrDefault()?.Band ?? row.DisputedBand, row.ExpectedHistoryId, Events = events, History = history, Evidence = evidence == null ? (JsonElement? )null : JsonSerializer.Deserialize<JsonElement>(evidence) });
+            result.Add(new { row.Id, row.AssessmentId, row.Status, row.Player, row.Sport, row.CurrentScore, row.CurrentBand, DisputedScore = events.FirstOrDefault()?.Score ?? row.DisputedScore, DisputedBand = events.FirstOrDefault()?.Band ?? row.DisputedBand, row.ExpectedHistoryId, Events = events, History = history });
         }
 
         return result;
@@ -159,12 +158,10 @@ public sealed class SkillReviewService(ISkillReviewRepository repository, TimePr
             var latest = await repository.DecideAppealPlayerRatingHistoriesAsync(ct, profile);
             if (latest == null || latest.Id != input.ExpectedHistoryId || latest.AssessmentId != row.AssessmentId)
                 throw Error(409, "Đã có kết quả mới hơn. Tải lại và xem xét kết quả hiện hành.");
-            if (row.Assessment == null || !SportAssessmentScoring.Supports(row.Assessment.Rubric))
-                throw Error(409, "Môn/rubric này chưa có quy tắc điều chỉnh điểm được cấu hình.");
-            var correctedScore = SkillReviewRules.CorrectedScore(input.Score);
+            var correctedScore = SkillReviewRules.CorrectedScore(input.OverallScore);
             var band = SportAssessmentScoring.Band(correctedScore);
-            repository.AddPlayerRatingHistories(new PlayerRatingHistory { PlayerSportProfileId = profile.Id, AssessmentId = row.AssessmentId, ChangedBy = actor, OldScore = profile.CurrentScore, NewScore = input.Score, OldBand = profile.CurrentBand, NewBand = band });
-            profile.CurrentScore = input.Score;
+            repository.AddPlayerRatingHistories(new PlayerRatingHistory { PlayerSportProfileId = profile.Id, AssessmentId = row.AssessmentId, ChangedBy = actor, OldScore = profile.CurrentScore, NewScore = correctedScore, OldBand = profile.CurrentBand, NewBand = band });
+            profile.CurrentScore = correctedScore;
             profile.CurrentBand = band;
             profile.RatingStatus = "Rated";
         }

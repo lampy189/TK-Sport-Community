@@ -1,21 +1,12 @@
-import { formatSkillScore, skillBandFromScore, skillLevels, skillTitle } from "../../config/skillScale";
+import { formatSkillScore, overallSkillLevel, skillScore, skillTitle } from "../../config/skillScale";
 import PaginatedList from '../../components/ui/PaginatedList';
 import { useEffect, useRef, useState } from "react";
-import { CalendarDays, ClipboardPenLine, Sprout, UserRound } from "lucide-react";
+import { ArrowLeft, CalendarDays, ClipboardPenLine, Sprout, UserRound } from "lucide-react";
 import SectionLayout from "../../components/layout/SectionLayout";
 import AssignedSessionsTimetable from "../payment/AssignedSessionsTimetable";
 import { workflowRequest } from "../workflowClient";
 import "../workflow.css";
-import "../../styles/skill-profile.css";
 import "./assessment.css";
-import {
-  DIMENSION_ANCHORS,
-  calculateCriterionFromSubSkills,
-  getSliderTierInfo,
-  parseSubSkillEvidence,
-  serializeSubSkillEvidence,
-} from "./dimensionAnchors";
-
 const wristbandColors = [
   { name: "đỏ", color: "#d32f2f" },
   { name: "cam", color: "#f57c00" },
@@ -39,18 +30,6 @@ function assignWristbands(sessionId, players) {
   return new Map(playerIds.map((id, index) => [id, palette[index % palette.length]]));
 }
 
-// Structured observations are authoritative; legacy evidence remains the fallback.
-function observation(code, mark) {
-  const parsed = parseSubSkillEvidence(code, mark.evidence, mark.score);
-  if (mark.score == null || mark.sliderScores?.length !== parsed.subSkillList.length) return parsed;
-  const subSkillList = parsed.subSkillList.map((sk,i)=>({...sk,value10:mark.sliderScores[i]}));
-  return {...parsed,hasRecordedSliders:true,subSkillList,subSkillMap:Object.fromEntries(subSkillList.map(sk=>[sk.code,sk.value10]))};
-}
-
-function startingMark(form, mark) {
-  return form.startingMarks?.find((item) => item.dimensionId === mark.dimensionId);
-}
-
 export default function AssessmentPage({ dirtyRef } = {}) {
   const [sessions, setSessions] = useState([]);
   const [sessionId, setSessionId] = useState(null);
@@ -64,12 +43,12 @@ export default function AssessmentPage({ dirtyRef } = {}) {
   const canScore = sessionHasStarted && !scoringExpired;
   const [players, setPlayers] = useState([]);
   const [form, setForm] = useState(null);
+  const [overallScore, setOverallScore] = useState(null);
+  const [comment, setComment] = useState("");
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
-  const [stage, setStage] = useState("score");
-  const [confirmed, setConfirmed] = useState(false);
   const [playerContext, setPlayerContext] = useState(null);
   const formHeading = useRef(null);
   const formId = form?.id;
@@ -96,10 +75,12 @@ export default function AssessmentPage({ dirtyRef } = {}) {
     let active = true;
     const refresh = () => workflowRequest("/api/v1/skill/sessions")
       .then((data) => {
-        if (active) setSessions(data);
+        if (!active) return;
+        setSessions(data);
+        setError(current => current?.source === "action" ? current : null);
       })
       .catch((e) => {
-        if (active) setError(e.message);
+        if (active) setError(current => current?.source === "action" ? current : { source: "sessions", message: e.message });
       });
     refresh();
     const timer = window.setInterval(refresh, 30000);
@@ -116,15 +97,13 @@ export default function AssessmentPage({ dirtyRef } = {}) {
     try {
       await action();
     } catch (e) {
-      setError(e.message);
+      setError({ source: "action", message: e.message });
     } finally {
       setBusy(false);
     }
   }
 
   function selectSession(id) {
-    setStage("score");
-    setConfirmed(false);
     setSessionId(id);
     setPlayers([]);
     setForm(null);
@@ -143,182 +122,76 @@ export default function AssessmentPage({ dirtyRef } = {}) {
         `/api/v1/skill/sessions/${sessionId}/players/${playerId}/assessment`,
         "POST"
       );
-      setForm(next);
-      setStage(next.status === "published" ? "review" : "score");
-      setConfirmed(false);
-      setDirty(false);
+      updateForm(next);
+      setPlayers(current => current.map(player => player.playerId === playerId
+        ? { ...player, assessmentId: next.id }
+        : player));
       setPlayerContext(null);
     });
   }
 
-  async function saveDraft(review = false) {
-    const next = await workflowRequest(
-      `/api/v1/skill/assessments/${form.id}`,
-      "PUT",
-      { revision: form.revision, marks: form.marks.map(m => {
-        const c = form.rubric.criteria.find(c => c.id === m.dimensionId);
-        return { ...m, sliderScores: sliderValues(c, m) };
-      }) }
-    );
+  function updateForm(next) {
     setForm(next);
+    setOverallScore(skillScore(next.totalScore));
+    setComment(next.comment ?? "");
     setDirty(false);
-    setConfirmed(false);
-    if (review) setStage("review");
-    setMessage(
-      review
-        ? "Đã lưu phiếu. Rà soát điểm trước khi xác nhận."
-        : "Đã lưu nháp. Bạn có thể mở lại phiếu để tiếp tục chấm."
+  }
+
+  function closeForm() {
+    if (dirty && !window.confirm("Bỏ các thay đổi chưa lưu?")) return;
+    setForm(null);
+    setDirty(false);
+    setError("");
+    setMessage("");
+  }
+
+  function changeScore(value) {
+    setOverallScore(Number(value));
+    setDirty(true);
+    setMessage("");
+  }
+
+  async function saveDraft() {
+    const next = await workflowRequest(
+      `/api/v1/skill/assessments/${form.id}`, "PUT",
+      { revision: form.revision, overallScore, comment }
     );
+    updateForm(next);
+    return next;
   }
 
-  function setCriterionScore(criterionCode, dimensionId, score) {
-    setForm((current) => ({
-      ...current,
-      marks: current.marks.map((mark) => mark.dimensionId === dimensionId ? {
-        ...mark,
-        score,
-        sliderScores: null,
-        evidence: parseSubSkillEvidence(criterionCode, mark.evidence, mark.score).customNote,
-      } : mark),
-    }));
-    setDirty(true);
-    setMessage("");
-    setConfirmed(false);
-  }
-  function startingValue(assessment) {
-    const attendee = players.find((p) => p.playerId === assessment.playerId);
-    return attendee?.ratingStatus?.toLowerCase() === "rated"
-      ? Math.max(0, Math.min(10, Math.round((assessment.currentScore ?? 0) / 10)))
-      : 0;
-  }
-
-  function startingObservation(assessment, code, mark) {
-    const parsed = observation(code, mark);
-    if (mark.score != null) return parsed;
-    const prior = startingMark(assessment, mark);
-    const fallback = prior?.score == null ? startingValue(assessment) : Math.round(prior.score * 2.5);
-    const subSkillList = parsed.subSkillList.map((skill, index) => ({
-      ...skill,
-      value10: prior?.sliderScores?.[index] ?? fallback,
-    }));
-    return { ...parsed, subSkillList, subSkillMap: Object.fromEntries(subSkillList.map(skill => [skill.code, skill.value10])) };
-  }
-
-  function updateSubSkillSlider(criterionCode, dimensionId, subSkillCode, newValue10) {
-    const clamped = Math.min(10, Math.max(0, Math.round(Number(newValue10 ?? 0))));
-    setForm((current) => ({
-      ...current,
-      marks: current.marks.map((m) => {
-        if (m.dimensionId !== dimensionId) return m;
-        const parsed = startingObservation(current, criterionCode, m);
-        const nextMap = {
-          ...parsed.subSkillMap,
-          [subSkillCode]: clamped,
-        };
-        const anchor = DIMENSION_ANCHORS[criterionCode];
-        const subSkills = anchor?.subSkills || [];
-        const values = subSkills.map((sk) => nextMap[sk.code]);
-        const calc = calculateCriterionFromSubSkills(values);
-        const nextEvidence = serializeSubSkillEvidence(
-          criterionCode,
-          nextMap,
-          parsed.customNote
-        );
-        return {
-          ...m,
-          score: calc.score0to4,
-          sliderScores: values,
-          evidence: nextEvidence,
-        };
-      }),
-    }));
-    setDirty(true);
-    setMessage("");
-    setConfirmed(false);
-  }
-
-  function updateCustomCourtNote(criterionCode, dimensionId, newNote) {
-    setForm((current) => ({
-      ...current,
-      marks: current.marks.map((m) => {
-        if (m.dimensionId !== dimensionId) return m;
-        const parsed = observation(criterionCode, m);
-        if (!parsed.hasRecordedSliders && m.score == null) {
-          return { ...m, evidence: newNote };
-        }
-        const nextEvidence = serializeSubSkillEvidence(
-          criterionCode,
-          parsed.subSkillMap,
-          newNote
-        );
-        return { ...m, evidence: nextEvidence };
-      }),
-    }));
-    setDirty(true);
-    setMessage("");
-    setConfirmed(false);
+  async function publish() {
+    const saved = dirty ? await saveDraft() : form;
+    const next = await workflowRequest(
+      `/api/v1/skill/assessments/${saved.id}/publish`, "POST",
+      { revision: saved.revision, expectedScore: form.currentScore, expectedBand: form.currentBand }
+    );
+    updateForm(next);
+    setPlayers(current => current.map(player => player.playerId === next.playerId
+      ? { ...player, band: next.currentBand }
+      : player));
+    setMessage("Đã công bố điểm.");
   }
 
   const published = form?.status === "published";
-  function sliderValues(c, m) {
-    if (m.score == null) return null;
-    if (m.sliderScores?.length === 4) return m.sliderScores;
-    // Recalculate old drafts only when the referee saves; published results remain historical.
-    const parsed = observation(c.code, m);
-    return !published && parsed.hasRecordedSliders && parsed.subSkillList.length === 4
-      ? parsed.subSkillList.map(sk => sk.value10) : null;
-  }
-  function criterionPoints(c, m) {
-    if (!m || m.score == null) return null;
-    const values = sliderValues(c, m);
-    return values ? values.reduce((sum, v) => sum + v, 0) / 2 : m.score * c.weightPercent / 4;
-  }
-  const scored = form?.marks.filter((m) => m.score != null).length || 0;
-  const preview =
-    form?.rubric.scoringSupported && scored === form.rubric.criteria.length
-      ? Math.round(form.rubric.criteria.reduce((sum, c) => sum + criterionPoints(c, form.marks.find(m => m.dimensionId === c.id)), 0))
-      : null;
-  const previewBand = skillBandFromScore(preview);
-  const liveBandLabel = skillTitle(previewBand);
-  const ready = preview != null;
+  const scoreLevel = overallSkillLevel(overallScore);
   const player = players.find((p) => p.playerId === form?.playerId);
-  const session = selectedSession;
+
   const wristbands = assignWristbands(sessionId, players);
 
   return (
     <SectionLayout
       title="Đánh giá kỹ năng"
     >
-      <div className="workflow assessment-workspace">
-        {error && (
+      <div className={`workflow assessment-workspace${form ? " is-scoring" : ""}`}>
+        {error?.message && (
           <p role="alert" className="workflow-error">
-            {error}
+            {error.message}
           </p>
         )}
         {message && <p role="status">{message}</p>}
 
-        <ol className="assessment-steps" aria-label="Quy trình đánh giá">
-          {[
-            "Chọn hồ sơ",
-            "Quan sát & chấm điểm",
-            "Rà soát & xác nhận",
-            "Đã công bố",
-          ].map((label, index) => {
-            const current = published ? 3 : !form ? 0 : stage === "score" ? 1 : 2;
-            return (
-              <li
-                key={label}
-                aria-current={index === current ? "step" : undefined}
-                className={index < current ? "is-done" : ""}
-              >
-                <span>{index < current ? "✓" : index + 1}</span>
-                {label}
-              </li>
-            );
-          })}
-        </ol>
-
-        {selectedSession ? (
+        {!form && (selectedSession ? (
           <div className="assessment-session-summary">
             <span className="assessment-session-icon"><CalendarDays size={21} aria-hidden="true" /></span>
             <div>
@@ -345,15 +218,15 @@ export default function AssessmentPage({ dirtyRef } = {}) {
             label="Lịch đánh giá theo tuần"
             action="Chọn buổi đánh giá"
           />
-        )}
+        ))}
         {selectedSession && !sessionHasStarted && <p role="status">Có thể chấm điểm sau khi buổi chơi bắt đầu.</p>}
         {scoringExpired && <p role="status">Đã hết hạn chấm điểm 72 giờ sau khi buổi chơi kết thúc.</p>}
-        {sessionId && !busy && players.length === 0 && (
+        {!form && sessionId && !busy && players.length === 0 && (
           <p>
             Chưa có người chơi đủ điều kiện: vé đã thanh toán và đã điểm danh.
           </p>
         )}
-        {players.length > 0 && (
+        {!form && players.length > 0 && (
           <section className="assessment-roster" aria-labelledby="assessment-roster-title">
             <header className="assessment-roster-heading">
               <h3 id="assessment-roster-title">Người chơi đã điểm danh</h3>
@@ -411,7 +284,7 @@ export default function AssessmentPage({ dirtyRef } = {}) {
                   {playerContext.name} · #{playerContext.playerId}
                 </h4>
                 <p>
-                  {playerContext.profile?.sport || session?.name} · Điểm:{" "}
+                  {playerContext.profile?.sport || selectedSession?.name} · Điểm:{" "}
                   {formatSkillScore(playerContext.profile?.currentScore)} ·{" "}
                   {skillTitle(playerContext.profile?.currentBand)} ·{" "}
                   {playerContext.profile?.ratingStatus?.toLowerCase() === "rated"
@@ -443,12 +316,11 @@ export default function AssessmentPage({ dirtyRef } = {}) {
                     <ul>
                       {<PaginatedList items={playerContext.ratings} listItem hideShortPager>{(r) => (
                         <li key={r.id}>
-                          {r.sessionDate} · {r.oldScore ?? "—"} /{" "}
+                          {r.sessionDate} · {formatSkillScore(r.oldScore)} ·{" "}
                           {skillTitle(r.oldBand)} →{" "}
                           <strong>
                             {formatSkillScore(r.newScore)} · {skillTitle(r.newBand)}
                           </strong>{" "}
-                          · {r.rubric}
                         </li>
                       )}</PaginatedList>}
                     </ul>
@@ -468,488 +340,62 @@ export default function AssessmentPage({ dirtyRef } = {}) {
         )}
 
         {form && (
-          <>
-            <div className="assessment-form-banner">
-              <div>
-                <h3 ref={formHeading} tabIndex={-1}>
-                  Phiếu #{form.id} · {player?.name}
-                </h3>
-                <p>
-                  {session?.sessionDate} · {session?.startTime} ·{" "}
-                  {session?.court} · {session?.name}
-                </p>
-                <p>
-                  {form.rubric.name} · {form.rubric.version} ·{" "}
-                  {published ? "Đã công bố" : "Bản nháp"}
-                </p>
-              </div>
-              <div className="assessment-live-summary">
-                <span>Tổng điểm</span>
-                <strong>
-                  {preview != null
-                    ? `${formatSkillScore(preview)} điểm · ${liveBandLabel}`
-                    : `Đã chấm ${scored}/${form.rubric.criteria.length} tiêu chí`}
-                </strong>
-              </div>
-            </div>
-
-            {!published && stage === "score" && (
-              <section className="assessment-protocol">
-                <label>
-                  Tiến độ chấm: {scored}/{form.rubric.criteria.length}
-                  <progress value={scored} max={form.rubric.criteria.length} />
-                </label>
-              </section>
-            )}
-
-            {!form.rubric.scoringSupported && (
-              <div className="workflow-error" role="alert">
-                <strong>Phiếu đang bị khóa chấm điểm</strong>
-                <p>
-                  Hệ thống chưa bật chấm điểm cho bộ tiêu chí này. Nếu vừa cập
-                  nhật ứng dụng, cần khởi động lại backend rồi tải lại phiếu.
-                </p>
-                <button
-                  className="button button-secondary"
-                  disabled={busy}
-                  onClick={() =>
-                    run(async () => {
-                      setForm(
-                        await workflowRequest(
-                          `/api/v1/skill/assessments/${form.id}`
-                        )
-                      );
-                      setDirty(false);
-                    })
-                  }
-                >
-                  Tải lại phiếu
-                </button>
-              </div>
-            )}
-
-            {form.rubric.version === "PK-IPTPA-DUPR-V1" && (
-              <p className="assessment-rubric-note">
-                Điểm Pickleball nội bộ, không phải xếp hạng DUPR chính thức.
-              </p>
-            )}
-
-            <details className="assessment-summary">
-              <summary>Thang trình độ 1–10</summary>
-                  <div
-                    className="assessment-bands"
-                    aria-label="Các mức trình độ"
-                  >
-                    {skillLevels.map(({ code: band, range, title }) => (
-                      <div
-                        key={band}
-                        className={previewBand === band ? "is-current" : ""}
-                      >
-                        <strong>{title}</strong>
-                        <span>{range} điểm</span>
-                        {previewBand === band && <small>Phiếu hiện tại</small>}
-                      </div>
-                    ))}
+          <section className="assessment-overall" aria-labelledby="assessment-form-title">
+            <button type="button" className="button button-secondary assessment-back" disabled={busy} onClick={closeForm}>
+              <ArrowLeft size={16} aria-hidden="true" /> Danh sách người chơi
+            </button>
+            <div className="assessment-score-card">
+              <header className="assessment-score-heading">
+                <div className="assessment-score-player">
+                  <span className="assessment-score-avatar" aria-hidden="true">
+                    {player?.name?.trim().charAt(0).toLocaleUpperCase("vi-VN")}
+                    {player?.avatarUrl && <img src={player.avatarUrl} alt="" onError={event => { event.currentTarget.hidden = true; }} />}
+                  </span>
+                  <div>
+                    <h3 id="assessment-form-title" ref={formHeading} tabIndex={-1}>{player?.name}</h3>
+                    <p>{selectedSession?.name === "Badminton" ? "Cầu lông" : selectedSession?.name} · {selectedSession?.court}{published && " · Đã công bố"}</p>
                   </div>
-                  <p className="assessment-preview" role="status">
-                    Đã chấm {scored}/{form.rubric.criteria.length} tiêu chí ·{" "}
-                    {preview == null
-                      ? "Chưa đủ quan sát để xếp trình độ"
-                      : `Điểm phiếu hiện tại: ${formatSkillScore(preview)} · ${liveBandLabel}`}
-                    {dirty && " · Chưa lưu"}
-                  </p>
-              <p>
-                Hồ sơ hiện tại:{" "}
-                {form.currentScore == null
-                  ? "Chưa có điểm"
-                  : formatSkillScore(form.currentScore)}{" "}
-                · {skillTitle(form.currentBand)}. Lưu nháp chưa thay đổi
-                hồ sơ.
-              </p>
-            </details>
-
-            {stage === "score" && (
-              <fieldset
-                className="assessment-criteria sp-questions-list"
-                disabled={busy || published || !canScore}
-              >
-                <legend>Chấm điểm</legend>
-                {form.rubric.criteria.map((c, index) => {
-                  const m = form.marks.find((x) => x.dimensionId === c.id) || {
-                    dimensionId: c.id,
-                    score: null,
-                    evidence: "",
-                  };
-                  const parsed = startingObservation(form, c.code, m);
-                  const subSkills = parsed.subSkillList || [];
-                  const isObserved = m.score != null;
-
-                  return (
-                    <section
-                      className="sp-question-card assessment-criterion-card"
-                      key={c.id}
-                      aria-labelledby={`criterion-${c.id}`}
-                    >
-                      <div className="sp-question-head">
-                        <div>
-                          <span className="sp-q-index">
-                            Tiêu chí {index + 1} / {form.rubric.criteria.length}{" "}
-                            · {c.weightPercent}%
-                          </span>
-                          <h3 id={`criterion-${c.id}`}>
-                            {c.name}
-                          </h3>
-                        </div>
-                        <div className="sp-q-score-pill">
-                          <strong>
-                            {m.score == null ? "—" : `${criterionPoints(c, m)} / 20`}
-                          </strong>
-                          <span>
-                            {m.score == null
-                              ? "Chưa quan sát"
-                              : "Điểm tiêu chí"}
-                          </span>
-                        </div>
-                      </div>
-
-                      {/* 4 THANH TRƯỢT KỸ NĂNG THÀNH PHẦN (0 - 10) */}
-                      {subSkills.length > 0 && (
-                        <div className="assessment-subskills-box">
-                          <div className="assessment-subskills-header">
-                            <strong>Kỹ năng thành phần (0–10)</strong>
-                          </div>
-
-                          <div className="assessment-sliders-grid">
-                            {subSkills.map((sk, skIdx) => {
-                              const currentVal = sk.value10;
-                              const tierInfo = getSliderTierInfo(currentVal);
-                              return (
-                                <div
-                                  key={sk.code}
-                                  className={`assessment-slider-item ${
-                                    isObserved
-                                      ? tierInfo.colorClass
-                                      : "is-unobserved"
-                                  }`}
-                                >
-                                  <div className="assessment-slider-top">
-                                    <div>
-                                      <span className="assessment-slider-title">
-                                        {index + 1}.{skIdx + 1}. {sk.name}
-                                      </span>
-                                      {sk.unit && (
-                                        <small className="assessment-slider-unit">
-                                          * Đơn vị đo: {sk.unit}
-                                        </small>
-                                      )}
-                                    </div>
-                                    <div className="assessment-slider-badges">
-                                      <span
-                                        className={`assessment-slider-tier-pill ${tierInfo.colorClass}`}
-                                      >
-                                        {isObserved
-                                          ? tierInfo.label
-                                          : "Điểm mặc định"}
-                                      </span>
-                                      <strong className="assessment-slider-score">
-                                        {`${currentVal} / 10`}
-                                      </strong>
-                                    </div>
-                                  </div>
-
-                                  <div className="assessment-slider-control-row">
-                                    <input
-                                      type="range"
-                                      min="0"
-                                      max="10"
-                                      step="1"
-                                      value={currentVal}
-                                      disabled={!form.rubric.scoringSupported}
-                                      aria-label={sk.name}
-                                      onChange={(e) =>
-                                        updateSubSkillSlider(
-                                          c.code,
-                                          c.id,
-                                          sk.code,
-                                          e.target.value
-                                        )
-                                      }
-                                      className="assessment-range-input"
-                                    />
-                                  </div>
-
-                                  <div className="assessment-slider-ticks">
-                                    {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(
-                                      (tick) => (
-                                        <button
-                                          key={tick}
-                                          type="button"
-                                          disabled={
-                                            !form.rubric.scoringSupported
-                                          }
-                                          className={`assessment-tick-btn ${
-                                            currentVal === tick
-                                              ? "is-active-tick"
-                                              : ""
-                                          }`}
-                                          onClick={() =>
-                                            updateSubSkillSlider(
-                                              c.code,
-                                              c.id,
-                                              sk.code,
-                                              tick
-                                            )
-                                          }
-                                        >
-                                          {tick}
-                                        </button>
-                                      )
-                                    )}
-                                  </div>
-
-                                </div>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      )}
-
-                      {subSkills.length === 0 && form.rubric.scoringSupported && (
-                        <div className="assessment-slider-ticks" role="group" aria-label={`Điểm ${c.name}`}>
-                          {[0, 1, 2, 3, 4].map((score) => (
-                            <button key={score} type="button" className={`assessment-tick-btn ${
-                              score === (m.score ?? startingMark(form, m)?.score ?? Math.round(startingValue(form) / 2.5))
-                                ? "is-active-tick"
-                                : ""
-                            }`} onClick={() => setCriterionScore(c.code, c.id, score)}>
-                              {score}
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                      {isObserved && (
-                        <button type="button" className="button button-secondary assessment-clear-score"
-                          onClick={() => setCriterionScore(c.code, c.id, null)}>
-                          Đặt lại tiêu chí
-                        </button>
-                      )}
-                      {!form.rubric.scoringSupported && (
-                        <p>
-                          Môn/rubric này chưa hỗ trợ chấm điểm. Bạn vẫn có thể
-                          lưu bằng chứng quan sát.
-                        </p>
-                      )}
-
-                      <label className="assessment-evidence">
-                        Nhận xét
-                        <textarea
-                          maxLength={800}
-                          placeholder="Nhận xét quan sát"
-                          value={parsed.customNote || ""}
-                          onChange={(e) => updateCustomCourtNote(c.code, c.id, e.target.value)}
-                        />
-                      </label>
-                    </section>
-                  );
-                })}
-              </fieldset>
-            )}
-
-            {stage === "review" && (
-              <section
-                className="assessment-review"
-                aria-labelledby="review-title"
-              >
-                <h3 id="review-title">
-                  {published
-                    ? "Biên bản đánh giá đã công bố"
-                    : "Rà soát phiếu trước khi công bố"}
-                </h3>
-                <p>
-                  Người chơi: <strong>{player?.name}</strong> · Phiếu #{form.id}{" "}
-                  · {form.rubric.name}
-                </p>
-                <div className="assessment-table-scroll">
-                  <table className="assessment-review-table">
-                    <thead>
-                      <tr>
-                        <th scope="col">Tiêu chí</th>
-                        <th scope="col">Điểm / 20</th>
-                        <th scope="col">Mức tham khảo</th>
-                        <th scope="col">
-                          Nhận xét
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {form.rubric.criteria.map((c) => {
-                        const m = form.marks.find(
-                          (item) => item.dimensionId === c.id
-                        );
-                        return (
-                          <tr key={c.id}>
-                            <th scope="row">
-                              {c.name}
-                              <small>Trọng số {c.weightPercent}%</small>
-                            </th>
-                            <td>{criterionPoints(c, m) ?? "Chưa quan sát"}</td>
-                            <td>
-                              {m?.score == null || !form.rubric.scoringSupported
-                                ? "—"
-                                : `${m.score}/4`}
-                            </td>
-                            <td className="assessment-evidence-text">
-                              {parseSubSkillEvidence(c.code, m?.evidence, m?.score).customNote || "—"}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
                 </div>
-                {!published && (
-                  <>
-                    <ul className="assessment-checklist">
-                      <li>
-                        {preview != null ? "✓" : "○"} Đã chấm đầy đủ các tiêu
-                        chí
-                      </li>
-                      <li>{!dirty ? "✓" : "○"} Phiếu đã lưu trên hệ thống</li>
-                    </ul>
-                    <p>
-                      Công bố sẽ cập nhật hồ sơ kỹ năng khi đáp ứng điều kiện
-                      nghiệp vụ, lưu lịch sử và kiểm tra lại vé tương lai theo
-                      trình độ. Phiếu đã công bố không sửa trực tiếp; điều chỉnh cần
-                      Manager review.
-                    </p>
-                    <label className="assessment-confirm">
-                      <input
-                        type="checkbox"
-                        checked={confirmed}
-                        disabled={busy || !ready || dirty || !canScore}
-                        onChange={(e) => setConfirmed(e.target.checked)}
-                      />
-                      Tôi đã kiểm tra người chơi và điểm từng tiêu chí; xác nhận công bố kết quả.
-                    </label>
-                  </>
-                )}
-              </section>
-            )}
-
-            <p>
-              Kết quả đã lưu: {form.totalScore == null ? "Chưa đủ quan sát" : formatSkillScore(form.totalScore)}{" "}
-              {form.bandResult && `· ${skillTitle(form.bandResult)}`}
-            </p>
-            {published && (
-              <p role="status">
-                Điểm chính thức trên hồ sơ: {formatSkillScore(form.currentScore)} · {skillTitle(form.currentBand)}
-              </p>
-            )}
-            {!published && (
-              <div className="workflow-actions">
-                {stage === "score" && (
-                  <>
-                    <button
-                      className="button button-secondary"
+                <p className="assessment-score-value" aria-live="polite">
+                  {scoreLevel ? <><strong>{overallScore}/10</strong><span>{scoreLevel.title}</span></> : "Chưa chấm"}
+                </p>
+              </header>
+              {published ? (
+                comment && <div className="assessment-published-comment"><strong>Nhận xét của trọng tài</strong><p>{comment}</p></div>
+              ) : (
+                <>
+                  <div className="assessment-score-control">
+                    <label htmlFor="referee-score">Điểm (1–10)</label>
+                    <input id="referee-score" type="range" min="1" max="10" step="1" value={overallScore ?? 5}
+                      aria-valuetext={scoreLevel ? `${overallScore}/10, ${scoreLevel.title}` : "Chưa chấm"}
                       disabled={busy || !canScore}
-                      onClick={() => run(() => saveDraft())}
-                    >
-                      Lưu nháp
-                    </button>
-                    <button
-                      className="button button-primary"
-                      disabled={busy || preview == null || !canScore}
-                      onClick={() => run(() => saveDraft(true))}
-                    >
-                      Lưu và rà soát phiếu
-                    </button>
-                  </>
-                )}
-                {stage === "review" && (
-                  <>
-                    <button
-                      className="button button-secondary"
-                      disabled={busy}
-                      onClick={() => {
-                        setStage("score");
-                        setConfirmed(false);
-                      }}
-                    >
-                      Quay lại chỉnh sửa
-                    </button>
-                    <button
-                      className="button button-primary"
-                      disabled={
-                        busy ||
-                        !canScore ||
-                        !confirmed ||
-                        !ready ||
-                        dirty ||
-                        form.totalScore == null
-                      }
-                      onClick={() =>
-                        run(async () => {
-                          setForm(
-                            await workflowRequest(
-                              `/api/v1/skill/assessments/${form.id}/publish`,
-                              "POST",
-                              {
-                                revision: form.revision,
-                                expectedScore: form.currentScore,
-                                expectedBand: form.currentBand,
-                              }
-                            )
-                          );
-                          setConfirmed(false);
-                          setMessage(
-                            "Đã công bố điểm. Người chơi có thể xem kết quả chính thức trong Hồ sơ kỹ năng."
-                          );
-                        })
-                      }
-                    >
-                      {busy ? "Đang xử lý…" : "Xác nhận công bố"}
-                    </button>
-                  </>
-                )}
-                <button
-                  className="button button-secondary"
-                  disabled={busy}
-                  onClick={() =>
-                    run(async () => {
-                      if (
-                        dirty &&
-                        !window.confirm(
-                          "Bỏ các thay đổi chưa lưu và tải lại bản đã lưu?"
-                        )
-                      )
-                        return;
-                      const next = await workflowRequest(
-                        `/api/v1/skill/assessments/${form.id}`
-                      );
-                      setForm(next);
-                      setDirty(false);
-                      setConfirmed(false);
-                      setStage(next.status === "published" ? "review" : "score");
-                    })
-                  }
-                >
-                  Tải lại bản đã lưu
-                </button>
-              </div>
-            )}
-            {!published && canScore && preview == null && (
-              <p role="status">
-                Cần chấm đủ {form.rubric.criteria.length} tiêu chí để chuyển
-                sang rà soát. Có thể lưu nháp và tiếp tục quan sát.
-              </p>
-            )}
-            {dirty && (
-              <p>
-                Phiếu có thay đổi chưa lưu. Lưu trước khi công bố hoặc chọn
-                người chơi khác.
-              </p>
-            )}
-          </>
+                      onChange={event => changeScore(event.currentTarget.value)}
+                      onClick={event => { if (overallScore == null) changeScore(event.currentTarget.value); }} />
+                    <div className="assessment-score-scale" aria-hidden="true"><span>1 · Yếu</span><span>10 · Tốt</span></div>
+                  </div>
+                  <label className="assessment-comment">
+                    <span>Nhận xét <small>(tùy chọn)</small></span>
+                    <textarea rows={3} maxLength={1000} value={comment} disabled={busy || !canScore}
+                      aria-describedby="referee-comment-hint" onChange={event => {
+                        setComment(event.target.value);
+                        setDirty(true);
+                        setMessage("");
+                      }} />
+                    <small id="referee-comment-hint">Người chơi sẽ thấy nhận xét khi điểm được công bố.</small>
+                  </label>
+                  <div className="workflow-actions">
+                    <button type="button" className="button button-secondary" disabled={busy || !canScore || !scoreLevel || !dirty}
+                      onClick={() => run(async () => {
+                        await saveDraft();
+                        setMessage("Đã lưu nháp.");
+                      })}>Lưu nháp</button>
+                    <button type="button" className="button button-primary" disabled={busy || !canScore || !scoreLevel}
+                      onClick={() => run(publish)}>Công bố điểm</button>
+                  </div>
+                </>
+              )}
+            </div>
+          </section>
         )}
       </div>
     </SectionLayout>
