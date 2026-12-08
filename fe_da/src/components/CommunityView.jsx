@@ -1,4 +1,4 @@
-import { formatSkillScore, skillTitle, skillLevels } from "../config/skillScale";
+import { formatSkillScore, skillLevel, skillTitle, skillLevels } from "../config/skillScale";
 import PaginatedList from './ui/PaginatedList';
 import { parseSessionInviteMessage } from './sessionInviteMessage';
 import { useState, useEffect, useCallback, useRef } from 'react';
@@ -255,10 +255,10 @@ export function CommunityView({ user }) {
   const filteredMembers = members.filter((m) => {
     if (sportFilter !== 'ALL') {
       const sp = getSportItem(m.sportProfiles, sportFilter);
-      if (!sp.currentBand || sp.currentBand === 'Unrated') return false;
-      if (bandFilter !== 'ALL' && sp.currentBand !== bandFilter) return false;
+      if (!skillLevel(sp.currentBand)) return false;
+      if (bandFilter !== 'ALL' && skillLevel(sp.currentBand)?.code !== bandFilter) return false;
     } else if (bandFilter !== 'ALL') {
-      const hasBand = (m.sportProfiles || []).some((s) => s.currentBand === bandFilter);
+      const hasBand = (m.sportProfiles || []).some((s) => skillLevel(s.currentBand)?.code === bandFilter);
       if (!hasBand) return false;
     }
     return true;

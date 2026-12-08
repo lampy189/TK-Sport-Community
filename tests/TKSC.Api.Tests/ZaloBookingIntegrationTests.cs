@@ -74,7 +74,7 @@ public sealed class ZaloBookingIntegrationTests
         await Say("còn slot cầu lông không",new("search",null,null,null,"badminton",date.ToString("yyyy-MM-dd"),null,null,null));
         Assert.Single((await store.StateAsync(c,customer,default)).Choices);
         await Say("vé đầu tiên",new("select",session,null,null,null,null,null,null,null));
-        await Say("Tôi là Khách QA, tự chấm 50/100",new("profile",null,"Khách QA",50,null,null,null,null,null));
+        await Say("Tôi là Khách QA, tự chấm 6/10",new("profile",null,"Khách QA",6,null,null,null,null,null));
         var quote=(await store.StateAsync(c,customer,default)).Selected!;
         var confirm=await Say("đồng ý vé vừa báo",new("confirm",null,null,null,null,null,null,null,null));
         var order=(await store.StateAsync(c,customer,default)).OrderId;
@@ -88,7 +88,7 @@ public sealed class ZaloBookingIntegrationTests
         Assert.Single(snapshot.Tickets);Assert.Equal(100000,snapshot.TotalAmount);
         await store.EnsurePlayerAsync(c,confirm,"Different name",quote.SportId,90,default);
         await using(var score=SqlZaloStore.Command(c,"SELECT current_score FROM dbo.player_sport_profiles p JOIN dbo.players x ON x.id=p.player_id WHERE x.user_id=@u AND p.sport_id=@s",("@u",user),("@s",quote.SportId)))
-            Assert.Equal(50,Convert.ToInt32(await score.ExecuteScalarAsync()));
+            Assert.Equal(55,Convert.ToInt32(await score.ExecuteScalarAsync()));
         // A second person cannot buy the last held place, or use the first person's identity.
         var other=new ZaloInboundText(zalo.Value.OaId,"other","other-"+suffix,"hello",DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
         await store.EnqueueAsync(other,default);

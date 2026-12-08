@@ -29,11 +29,11 @@ public sealed class DucSkillReviewRuleTests
   else SkillReviewRules.Future(session,now);
  }
  [Theory]
- [InlineData(null)] [InlineData(-1)] [InlineData(101)]
+ [InlineData(null)] [InlineData(0)] [InlineData(11)]
  public void CorrectedScoreRejectsMissingOrOutOfRange(int? score)
   => Assert.Throws<AssessmentException>(()=>SkillReviewRules.CorrectedScore((short?)score));
  [Theory]
- [InlineData(0)] [InlineData(50)] [InlineData(100)]
- public void CorrectedScoreAcceptsInclusiveRange(short score)
-  => Assert.Equal(score,SkillReviewRules.CorrectedScore(score));
+ [InlineData(1, 5)] [InlineData(6, 55)] [InlineData(10, 95)]
+ public void CorrectedScoreConvertsOverallScoreToStoredScale(short score, short storedScore)
+  => Assert.Equal(storedScore,SkillReviewRules.CorrectedScore(score));
 }

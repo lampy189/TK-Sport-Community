@@ -13,6 +13,7 @@ using be_da.Application.Interfaces.Repositories;
 using be_da.Domain.Entities;
 using be_da.Infrastructure.Persistence.Repositories;
 using Xunit;
+using TKSC.Domain.Assessments;
 
 namespace TKSC.Api.Tests;
 
@@ -51,7 +52,7 @@ public sealed class SkillProfileTests
     }
 
     [Fact]
-    public async Task SubmitSkillSurvey_ValidAnswers_CalculatesScoreAndBandAndCreatesRatingHistory()
+    public async Task SubmitSkillSurvey_OverallScore_CalculatesScoreAndBandAndCreatesRatingHistory()
     {
         await using var app = new SkillProfileApp();
         var player = new Account(10, "nhat.player@example.test", "Lê Trọng Nhật", "Player", "Active", "sub-10", false);
@@ -61,21 +62,7 @@ public sealed class SkillProfileTests
         using var client = app.Client();
         await DevLogin(client, player.Email);
 
-        // Marks: 2, 2, 2, 3, 2 -> Sum = 11 -> TotalScore = 5 * 11 = 55 -> Band B3 (Provisional)
-        var payload = new
-        {
-            sportId = 1L,
-            experienceContext = "1-3 năm",
-            frequencyContext = "2-3 buổi/tuần",
-            answers = new[]
-            {
-                new { dimensionId = 1L, score = (short)2 },
-                new { dimensionId = 2L, score = (short)2 },
-                new { dimensionId = 3L, score = (short)2 },
-                new { dimensionId = 4L, score = (short)3 },
-                new { dimensionId = 5L, score = (short)2 }
-            }
-        };
+        var payload = new { sportId = 1L, overallScore = 6 };
 
         var response = await PostJsonWithCsrf(client, "/api/skills/me/survey", payload);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -91,7 +78,7 @@ public sealed class SkillProfileTests
         var latest = profile.GetProperty("latestAssessment");
         Assert.Equal("SelfSurvey", latest.GetProperty("assessmentType").GetString());
         Assert.Equal(55, latest.GetProperty("totalScore").GetInt16());
-        Assert.Equal(5, latest.GetProperty("scores").GetArrayLength());
+        Assert.Equal(0, latest.GetProperty("scores").GetArrayLength());
 
         var history = profile.GetProperty("ratingHistory");
         Assert.Equal(1, history.GetArrayLength());
@@ -111,18 +98,7 @@ public sealed class SkillProfileTests
         using var client = app.Client();
         await DevLogin(client, player.Email);
 
-        var payload = new
-        {
-            sportId = 2L,
-            answers = new[]
-            {
-                new { dimensionId = 6L, score = (short)3 },
-                new { dimensionId = 7L, score = (short)3 },
-                new { dimensionId = 8L, score = (short)3 },
-                new { dimensionId = 9L, score = (short)3 },
-                new { dimensionId = 10L, score = (short)3 }
-            }
-        };
+        var payload = new { sportId = 2L, overallScore = 7 };
 
         var response = await PostJsonWithCsrf(client, "/api/skills/me/survey", payload);
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
@@ -235,15 +211,11 @@ internal sealed class FakeSkillProfileStore : ISkillProfileStore
             return Task.FromResult(new SubmitSkillSurveyResult(false, "RUBRIC_NOT_FOUND", "Không tìm thấy rubric."));
         }
 
-        short sum = (short)request.Answers.Sum(a => a.Score);
-        short total = (short)Math.Clamp(sum * 5, 0, 100);
-        string band = SqlSkillProfileStore.MapScoreToBand(total);
+        if (request.OverallScore is not short score || !OverallSkillScore.IsValid(score))
+            return Task.FromResult(new SubmitSkillSurveyResult(false, "SCORE_OUT_OF_RANGE", null));
 
-        var scores = rubric.Dimensions.Select(d =>
-        {
-            var mark = request.Answers.First(a => a.DimensionId == d.Id).Score;
-            return new AssessmentDimensionScoreDto(d.Id, d.Code, d.Name, d.WeightPercent, mark, (short)(mark * 5));
-        }).ToList();
+        var total = OverallSkillScore.ToStoredScore(score);
+        var band = SportAssessmentScoring.Band(total);
 
         var latest = new AssessmentResultDto(
             Id: 100,
@@ -261,7 +233,7 @@ internal sealed class FakeSkillProfileStore : ISkillProfileStore
             SessionDate: null,
             CourtName: null,
             TimeLabel: null,
-            Scores: scores
+            Scores: Array.Empty<AssessmentDimensionScoreDto>()
         );
 
         var history = new List<RatingHistoryItemDto>
