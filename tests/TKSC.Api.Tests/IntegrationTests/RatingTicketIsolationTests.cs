@@ -26,10 +26,18 @@ public class RatingTicketIsolationTests
     {
         await using var db = await Setup(paymentStatus);
         var service = AssessmentService(db);
-        var request = new PublishAssessmentRequest(0, 20, "B2");
+        const string comment = "Di chuyển tốt.";
+        var draft = await service.SaveAsync(1, 10, new(0, 8, "  " + comment + "  "), default);
+        Assert.Equal(comment, draft.Comment);
+        Assert.Equal(comment, (await service.ReadAsync(1, 10, default)).Comment);
+        Assert.Equal((short)75, draft.TotalScore);
+        Assert.Equal("B4", draft.BandResult);
+        Assert.Empty(await db.AssessmentScores.ToListAsync());
+        var request = new PublishAssessmentRequest(draft.Revision, 20, "B2");
 
         var result = await service.PublishAsync(1, 10, request, default);
         Assert.Equal("published", result.Status);
+        Assert.Equal(comment, result.Comment);
         Assert.Equal("B4", (await db.PlayerSportProfiles.SingleAsync()).CurrentBand);
         Assert.Single(await db.PlayerRatingHistories.ToListAsync());
         await AssertTicketDataUnchanged(db, paymentStatus);
@@ -43,7 +51,9 @@ public class RatingTicketIsolationTests
     public async Task ManagerCorrectionChangesRatingWithoutTouchingTicketsOrPayments()
     {
         await using var db = await Setup("paid");
-        await AssessmentService(db).PublishAsync(1, 10, new(0, 20, "B2"), default);
+        var assessments = AssessmentService(db);
+        var draft = await assessments.SaveAsync(1, 10, new(0, 8), default);
+        await assessments.PublishAsync(1, 10, new(draft.Revision, 20, "B2"), default);
         var history = await db.PlayerRatingHistories.SingleAsync();
         db.RatingAppeals.Add(new RatingAppeal
         {
@@ -60,7 +70,7 @@ public class RatingTicketIsolationTests
             new SkillReviewRepository(db, Clock), db);
         var service = new SkillReviewService(repository, Clock);
 
-        await service.DecideAppeal(1, 30, new AppealDecision("Correct observed result", true, 85, history.Id), default);
+        await service.DecideAppeal(1, 30, new AppealDecision("Correct observed result", true, 9, history.Id), default);
 
         Assert.Equal("B5", (await db.PlayerSportProfiles.SingleAsync()).CurrentBand);
         Assert.Equal((short)85, (await db.PlayerSportProfiles.SingleAsync()).CurrentScore);
@@ -102,9 +112,7 @@ public class RatingTicketIsolationTests
         db.Assessments.Add(new Assessment
         {
             Id = 1, PlayerSportProfile = profile, Rubric = rubric, Session = observed,
-            AssessorId = 10, AssessmentType = "on_court", Status = "draft",
-            AssessmentScores = Enumerable.Range(1, 5).Select(i => new AssessmentScore
-                { DimensionId = i, Score = 3 }).ToList()
+            AssessorId = 10, AssessmentType = "on_court", Status = "draft"
         });
         var order = new SocialBookingOrder { Id = 1, OrderCode = "PAID", PayerId = 9, Status = "paid" };
         db.Tickets.Add(new Ticket

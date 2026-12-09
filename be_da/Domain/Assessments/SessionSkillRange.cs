@@ -15,6 +15,12 @@ public static class SessionSkillRange
             : null;
     }
 
+    public static string Title(string? band) => TargetLevel(band) switch
+    {
+        1 => "Yếu", 2 => "Trung bình", 3 => "Trung bình khá", 4 => "Khá", 5 => "Tốt",
+        _ => "Mọi trình độ"
+    };
+
     public static bool Allows(string? band, short? score)
     {
         var target = TargetLevel(band);

@@ -41,4 +41,5 @@ public sealed record AssessmentAttendeeIdentity
 {
     public long PlayerId { get; init; } = default!;
     public string FullName { get; init; } = default!;
+    public string? AvatarUrl { get; init; }
 }

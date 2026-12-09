@@ -217,11 +217,21 @@ export const api = {
     return res.json();
   },
 
-  async registerSession(sessionId, quantity = 1) {
+  async bookCourtSlots(sessionIds, needsReferee) {
+    const res = await request('/api/sessions/court-bookings', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sessionIds, needsReferee }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw data;
+    return data;
+  },
+
+  async registerSession(sessionId, quantity = 1, wholeCourt = false) {
     const res = await request(`/api/sessions/${sessionId}/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ quantity }),
+      body: JSON.stringify({ quantity, wholeCourt }),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {

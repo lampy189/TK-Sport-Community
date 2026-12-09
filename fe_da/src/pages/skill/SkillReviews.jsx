@@ -1,5 +1,6 @@
-import { formatSkillScore, skillTitle } from "../../config/skillScale";
+import { bookingSkillTitle, formatSkillScore, skillTitle } from "../../config/skillScale";
 import { matchesText, displayDate } from '../../components/ui/managerUiState';
+import OverallSkillScoreField from "../../components/ui/OverallSkillScoreField";
 import PaginatedList from '../../components/ui/PaginatedList';
 import { useEffect, useState } from "react";
 import { workflowRequest } from "../workflowClient";
@@ -105,9 +106,9 @@ function Decision({ row, kind, role, reload }) {
   if (role !== "manager") return null;
   if (row.status === "Pending") return <p>Chờ Trọng tài ghi nhận ý kiến review trước khi quyết định.</p>;
   return <ReasonForm label="Phê duyệt kết quả" onSubmit={async reason => {
-    await workflowRequest(`${base}/appeals/${row.id}/decision`, "POST", { reason, correct: choice === "correct", score: choice === "correct" ? Number(score) : null, expectedHistoryId: row.expectedHistoryId }); await reload();
+    await workflowRequest(`${base}/appeals/${row.id}/decision`, "POST", { reason, correct: choice === "correct", overallScore: choice === "correct" ? Number(score) : null, expectedHistoryId: row.expectedHistoryId }); await reload();
   }}><label>Quyết định<select value={choice} onChange={e => setChoice(e.target.value)}><option value="keep">Giữ nguyên điểm</option><option value="correct">Điều chỉnh điểm</option></select></label>
-    {choice === "correct" && <label>Điểm điều chỉnh (0–100)<input type="number" min="0" max="100" step="1" required value={score} onChange={e => setScore(e.target.value)} /></label>}
+    {choice === "correct" && <OverallSkillScoreField label="Điểm điều chỉnh (1–10)" value={score} onChange={setScore} />}
   </ReasonForm>;
 }
 
@@ -148,12 +149,11 @@ function ReviewList({ role, kind, sportId, openOnly }) {
       {!displayed.length && <p>{role === "referee" && kind === "exceptions" ? "Chưa có yêu cầu trong các buổi bạn được phân công. Nếu Player đã gửi đơn, hãy nhờ Quản lý kiểm tra phân công Trọng tài của buổi đó." : "Chưa có yêu cầu."}</p>}
       {<PaginatedList items={displayed}>{row => <article className="detail-card" key={row.id}>
         <h3>#{row.id} · {row.player} · {row.sport}</h3><p><strong>{labels[row.status] || row.status}</strong></p>
-        {kind === "exceptions" ? <p>Buổi #{row.sessionId} · {role==='manager'?displayDate(row.sessionDate):row.sessionDate} · Trình độ gợi ý: {skillTitle(row.sessionBand, "Mọi trình độ")} · Trình độ hiện tại: {skillTitle(row.currentBand)}</p>
+        {kind === "exceptions" ? <p>Buổi #{row.sessionId} · {role==='manager'?displayDate(row.sessionDate):row.sessionDate} · Trình độ gợi ý: {bookingSkillTitle(row.sessionBand)} · Trình độ hiện tại: {skillTitle(row.currentBand)}</p>
           : <p>Kết quả bị khiếu nại: {formatSkillScore(row.disputedScore)} · {skillTitle(row.disputedBand)} · Hiện tại: {formatSkillScore(row.currentScore)} · {skillTitle(row.currentBand)}</p>}
         {row.reason && <p>{row.reason}</p>}
         {row.events?.map((event, i) => <p key={i}><time>{new Date(event.at).toLocaleString("vi-VN")}</time> · {labels[event.status] || event.status}: {event.reason}</p>)}
         {row.history?.length > 0 && <details><summary>Lịch sử kết quả</summary>{row.history.map(h => <p key={h.id}>#{h.id}: {formatSkillScore(h.oldScore)} · {skillTitle(h.oldBand)} → {formatSkillScore(h.newScore)} · {skillTitle(h.newBand)}</p>)}</details>}
-        {role !== "player" && row.evidence && <details><summary>Bằng chứng chấm điểm (nội bộ)</summary>{(row.evidence.Marks || []).map(m => <p key={m.DimensionId}>Tiêu chí #{m.DimensionId}: {m.Score ?? "Chưa quan sát"} — {m.Evidence || "Chưa có ghi chú"}</p>)}</details>}
         <Decision row={row} kind={kind} role={role} reload={reload} />
       </article>}</PaginatedList>}
     </>}

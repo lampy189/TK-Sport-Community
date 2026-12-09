@@ -5,6 +5,7 @@ using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Options;
 using TKSC.Application.Interfaces.Services;
 using TKSC.Domain.Exceptions;
+using TKSC.Domain.Assessments;
 
 namespace be_da.Infrastructure.Services;
 
@@ -66,7 +67,12 @@ public sealed class ZaloBookingService(SqlZaloStore store, IZaloIntentInterprete
                 return Quote(state);
             case "profile":
                 if(!string.IsNullOrWhiteSpace(intent.Name)) state.Name=intent.Name.Trim();
-                if(intent.Score.HasValue) { state.Score=intent.Score; state.ScoreSportId=state.Selected?.SportId; }
+                if (intent.Score is int score)
+                {
+                    if (score is < 1 or > 10) return new("Bạn hãy chọn một số nguyên từ 1 đến 10.");
+                    state.Score = OverallSkillScore.ToStoredScore((short)score);
+                    state.ScoreSportId = state.Selected?.SportId;
+                }
                 return state.Selected is null ? new("Đã nhận thông tin bạn tự khai. Bạn muốn chơi môn gì, ngày và giờ nào?") : Quote(state);
             case "confirm":
                 if(options.Value.VenueId.HasValue && state.Selected?.VenueId!=options.Value.VenueId)
@@ -101,15 +107,15 @@ public sealed class ZaloBookingService(SqlZaloStore store, IZaloIntentInterprete
     {
         state.QuoteExpiresAt=null;
         if(string.IsNullOrWhiteSpace(state.Name)) return new("Bạn cho tôi tên người tham gia nhé. Thông tin đặt vé sẽ được lưu để sân kiểm tra khi đến chơi.");
-        if(state.Score is null) return new($"Bạn tự chấm trình độ {state.Selected!.SportName} bao nhiêu trên thang 0–100? 0–19: B1; 20–39: B2; 40–59: B3; 60–79: B4; 80–100: B5. Đây là mức tự khai, chưa được trọng tài đánh giá.");
+        if(state.Score is null) return new($"Bạn tự chấm trình độ {state.Selected!.SportName} bao nhiêu trên thang 1–10? 1–2: Yếu; 3–4: Trung bình; 5–6: Trung bình khá; 7–8: Khá; 9–10: Tốt. Đây là mức tự khai, chưa được trọng tài đánh giá.");
         state.QuoteExpiresAt=clock.GetUtcNow().AddMinutes(5);
-        return new($"Xác nhận 1 vé: {Describe(state.Selected!)}. Người chơi: {state.Name}; tự khai {state.Score}/100. Báo giá có hiệu lực 5 phút. Sau khi giữ chỗ, thanh toán trong tối đa 15 phút và trước giờ chơi. Bạn đồng ý đăng ký không?");
+        return new($"Xác nhận 1 vé: {Describe(state.Selected!)}. Người chơi: {state.Name}; tự khai {OverallSkillScore.FromStoredScore(state.Score.Value)}/10. Báo giá có hiệu lực 5 phút. Sau khi giữ chỗ, thanh toán trong tối đa 15 phút và trước giờ chơi. Bạn đồng ý đăng ký không?");
     }
     public bool Available(SessionSummary s) => s.AvailableSlots>0 && s.PriceVnd>0
         && s.Status.ToLowerInvariant() is ("open" or "published")
         && new DateTimeOffset(s.SessionDate.ToDateTime(TimeOnly.FromTimeSpan(s.StartTime)),TimeSpan.FromHours(7))>clock.GetUtcNow();
     private static string Label(string text,int limit) => text.Replace('\r',' ').Replace('\n',' ') is var clean && clean.Length>limit ? clean[..limit]+"…" : clean;
-    public static string Describe(SessionSummary s) => $"Mã {s.Id}: {Label(s.SportName,25)}, {Label(s.VenueName,65)}, {Label(s.CourtName,40)}, {s.SessionDate:dd/MM}, {s.StartTime:hh\\:mm}–{s.EndTime:hh\\:mm}, {s.Band??"không giới hạn band"}, {s.PriceVnd:N0}đ";
+    public static string Describe(SessionSummary s) => $"Mã {s.Id}: {Label(s.SportName,25)}, {Label(s.VenueName,65)}, {Label(s.CourtName,40)}, {s.SessionDate:dd/MM}, {s.StartTime:hh\\:mm}–{s.EndTime:hh\\:mm}, {SessionSkillRange.Title(s.Band)}, {s.PriceVnd:N0}đ";
     private async Task<ZaloOutgoing> CheckoutAsync(SqlConnection c,ZaloWork work,ZaloConversation state,CancellationToken ct)
     {
         var user=await store.UserAsync(c,work.CustomerId,ct) ?? throw new InvalidOperationException("Missing channel identity");

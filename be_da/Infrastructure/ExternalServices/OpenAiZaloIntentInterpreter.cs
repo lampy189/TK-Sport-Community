@@ -26,8 +26,8 @@ public sealed class OpenAiZaloIntentInterpreter(HttpClient http, IOptions<Chatbo
                     search: tìm vé; select: chọn đúng sessionId từ choices, có thể dùng thứ tự khách nói.
                     confirm chỉ khi awaitingConfirmation=true và khách đồng ý rõ ràng; không suy từ tìm kiếm hoặc cung cấp hồ sơ.
                     status: hỏi trạng thái hoặc gửi lại QR. reset: bỏ lựa chọn, không hủy đơn đã tạo.
-                    name chỉ lấy tên khách nói rõ; score chỉ lấy điểm khách TỰ NÓI RÕ trên thang 0..100.
-                    Không tự quy đổi 3.5, B3, 'trung bình' sang điểm. Nếu mơ hồ hỏi lại qua clarification.
+                    name chỉ lấy tên khách nói rõ; score chỉ lấy điểm khách TỰ NÓI RÕ là số nguyên trên thang 1..10.
+                    Không tự quy đổi 3.5, 50/100, B3 hoặc 'trung bình' sang điểm. Nếu mơ hồ hỏi lại qua clarification.
                     sport chỉ badminton/pickleball/null; date ISO yyyy-MM-dd theo giờ Việt Nam;
                     startFrom HH:mm hoặc null; venue tên cơ sở nếu khách đề cập.
                     Không tạo giá, tài khoản ngân hàng, người nhận, SQL, ID người dùng hay trạng thái trả tiền.
@@ -56,7 +56,7 @@ public sealed class OpenAiZaloIntentInterpreter(HttpClient http, IOptions<Chatbo
         var choice = json.RootElement.GetProperty("choices")[0];
         if (choice.GetProperty("finish_reason").GetString() != "stop") return null;
         var intent = JsonSerializer.Deserialize<ZaloIntent>(choice.GetProperty("message").GetProperty("content").GetString()!, new JsonSerializerOptions(JsonSerializerDefaults.Web));
-        return intent is not null && intent.Score is not (< 0 or > 100) && intent.Name?.Length is not > 100
+        return intent is not null && intent.Score is not (< 1 or > 10) && intent.Name?.Length is not > 100
             && intent.Clarification?.Length is not > 300 && intent.Venue?.Length is not > 100
             && intent.Sport is (null or "badminton" or "pickleball") ? intent : null;
     }

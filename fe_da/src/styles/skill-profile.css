@@ -1975,3 +1975,26 @@
   .sp-dim-level-steps { grid-template-columns: repeat(auto-fit, minmax(85px, 1fr)); }
 }
 
+
+.sp-survey-form > label {
+  display: grid;
+  gap: 6px;
+  font-weight: 600;
+  justify-self: start;
+}
+
+.sp-survey-form > label select {
+  min-width: 200px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: white;
+  color: inherit;
+}
+
+.sp-referee-comment {
+  margin: 12px 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
