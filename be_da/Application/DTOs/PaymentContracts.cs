@@ -8,8 +8,6 @@ public record TicketSummary(long Id, long OrderId, long PlayerId, long SessionId
     public long PayerId { get; init; }
     public string? PayerName { get; init; }
     public string? OrderCode { get; init; }
-    public bool WholeCourt => TKSC.Domain.Payments.WholeCourtBooking.IsOrder(OrderCode);
-    public bool NeedsReferee => TKSC.Domain.Payments.WholeCourtBooking.NeedsReferee(OrderCode);
     public bool PaidForOther { get; init; }
     public IReadOnlyList<PaymentSummary> Payments { get; init; } = [];
     public IReadOnlyList<TicketHistoryEntry> History { get; init; } = [];
@@ -27,11 +25,7 @@ public record TicketCancelContext(long OrderId, DateOnly SessionDate, TimeOnly S
 public record TicketHistoryEntry(long Sequence, string Label);
 public record PersonalRefundSummary(long Id, int? AmountVnd, string? Status, string Recipient, bool PayoutRecorded);
 public record TicketCancelResult(long TicketId, string Status, int RefundAmountVnd);
-public record OrderSummary(long Id, string OrderCode, int TotalAmount, string Status, DateTimeOffset? ExpiresAt, IReadOnlyList<PaymentSummary> Payments, IReadOnlyList<TicketSummary> Tickets)
-{
-    public bool WholeCourt => TKSC.Domain.Payments.WholeCourtBooking.IsOrder(OrderCode);
-    public bool NeedsReferee => TKSC.Domain.Payments.WholeCourtBooking.NeedsReferee(OrderCode);
-}
+public record OrderSummary(long Id, string OrderCode, int TotalAmount, string Status, DateTimeOffset? ExpiresAt, IReadOnlyList<PaymentSummary> Payments, IReadOnlyList<TicketSummary> Tickets);
 public record ReviewSummary(long Id, long? OrderId, string ReferenceCode, int AmountVnd, string Status, IReadOnlyList<ReviewReason> Reasons);
 public record ReviewReason(string? Action, string? NewValue);
 public record CheckoutResult(long Id, string ReferenceCode, string Status, string PaymentUrl);
@@ -47,10 +41,6 @@ public record CheckInResult(long TicketId, string TicketCode, string HolderName,
     public IReadOnlyList<GroupAdmissionSeat>? GroupSeats { get; init; }
 }
 public record GroupAdmissionSeat(long TicketId, string HolderName);
-public record CheckInRosterEntry(long TicketId, long PlayerId, string FullName, string? CurrentBand, bool IsProvisional, bool CheckedIn, bool GroupGuest = false);
+public record CheckInRosterEntry(long TicketId, long PlayerId, string FullName, string? CurrentBand, bool IsProvisional, bool CheckedIn, bool ReminderSent = false, bool GroupGuest = false);
 public record TicketFundingSummary(long PaymentId, int AmountVnd);
-public record AssignedSessionSummary(long SessionId, string SportName, string CourtName, string VenueName, DateOnly SessionDate, TimeOnly StartTime, TimeOnly EndTime, string SessionStatus, string? Band, short Capacity, short OccupiedPlaces, bool Assigned, string ConditionCode, string ConditionMessage)
-{
-    public bool WholeCourt { get; init; }
-    public bool NeedsReferee { get; init; }
-}
+public record AssignedSessionSummary(long SessionId, string SportName, string CourtName, string VenueName, DateOnly SessionDate, TimeOnly StartTime, TimeOnly EndTime, string SessionStatus, string? Band, short Capacity, short OccupiedPlaces, bool Assigned, string ConditionCode, string ConditionMessage);

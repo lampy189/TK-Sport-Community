@@ -14,7 +14,7 @@ public sealed class CommunityReportCases(ITestOutputHelper output)
     public async Task UTC001_SeparatePayment() => await Invite(12, "separate", OperationOutcome.Success);
 
     [Fact]
-    public async Task UTC002_RejectsInviterPayment() => await Invite(12, "inviter", OperationOutcome.Invalid);
+    public async Task UTC002_AllowsInviterPayment() => await Invite(12, "inviter", OperationOutcome.Success);
 
     [Fact]
     public async Task UTC003_RejectsInvalidFriend() => await Invite(0, "separate", OperationOutcome.Invalid);

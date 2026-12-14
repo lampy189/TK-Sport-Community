@@ -360,7 +360,7 @@ public sealed class NhatWorkflowDatabaseTests
         var playerView = await sessions.GetSessionByIdAsync(session, f.B, default);
         Assert.Equal(3, playerView!.PublicParticipants.Count(p => p.FullName == "Khách đi cùng"));
 
-        var clock = new CheckInClock(new DateTimeOffset(2098, 10, 11, 16, 30, 0, TimeSpan.FromHours(7)));
+        var clock = new ReminderClock { Now = new DateTimeOffset(2098, 10, 11, 16, 30, 0, TimeSpan.FromHours(7)) };
         await f.Sql("UPDATE dbo.sessions SET session_date='2098-10-11' WHERE id=@session; SELECT 1;", ("@session", session));
         var checkIn = new TKSC.Application.Services.TicketCheckInService(repo, clock);
         for (var remaining = 4; remaining > 0; remaining--)
@@ -382,11 +382,6 @@ public sealed class NhatWorkflowDatabaseTests
         var roster = await repo.GetSessionRosterAsync(session, f.Manager);
         Assert.Equal(3, roster!.Count(p => p.GroupGuest));
         Assert.All(roster!, p => Assert.True(p.CheckedIn));
-    }
-
-    private sealed class CheckInClock(DateTimeOffset now) : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => now;
     }
 
     [WorkflowDatabaseFact]

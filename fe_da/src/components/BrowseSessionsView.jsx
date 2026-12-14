@@ -1,5 +1,6 @@
 import CourtSlotBooking from "./CourtSlotBooking";
 import { bookingSkillRange } from "../config/skillScale";
+import { bookingSkillRange } from "../config/skillScale";
 import { DEFAULT_TIME_SLOTS } from "../config/sessionTimeSlots";
 import PaginatedList from './ui/PaginatedList';
 import { useState, useEffect, useMemo } from "react";

@@ -3,13 +3,13 @@ import { ManagerList } from '../../components/ui/ManagerUI';
 import { displayDate, sportLabel } from '../../components/ui/managerUiState';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { paymentClient } from './paymentClient';
-import { Camera, Upload, ScanLine, Ticket, UserRound, MapPin, CalendarDays, CircleCheck, ArrowLeft, ArrowRight, LoaderCircle, AlertCircle } from 'lucide-react';
+import { Camera, Upload, ScanLine, Ticket, UserRound, MapPin, CalendarDays, CircleCheck, ArrowLeft, ArrowRight, LoaderCircle, AlertCircle, Bell } from 'lucide-react';
 import SectionLayout from '../../components/layout/SectionLayout';
 import AssignedSessionsTimetable from './AssignedSessionsTimetable';
 import { LateEntryManagement } from '../late-entry/LateEntrySales';
 import './payment.css';
 import './checkin.css';
-import { canCheckIn, hasEnded } from '../sessions/sessionTime';
+import { canCheckIn, hasEnded, sessionScheduleLabel, venueToday } from '../sessions/sessionTime';
 
 function SessionConditionBadge({ code }) {
   if (code === 'ready') return <span className="payment-badge confirmed">Sẵn sàng</span>;
@@ -19,7 +19,7 @@ function SessionConditionBadge({ code }) {
 
 export default function CheckInPage({ managerOnly = false }) {
   const [now, setNow] = useState(Date.now);
-  useEffect(() => { if (!managerOnly) return; const timer = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(timer); }, [managerOnly]);
+  useEffect(() => { const timer = setInterval(() => setNow(Date.now()), managerOnly ? 1000 : 30000); return () => clearInterval(timer); }, [managerOnly]);
   const [code, setCode] = useState('');
   const [ticket, setTicket] = useState(null);
   const [error, setError] = useState('');
@@ -29,12 +29,15 @@ export default function CheckInPage({ managerOnly = false }) {
   const [sessions, setSessions] = useState([]);
   const [roster, setRoster] = useState([]);
   const [loadingRoster, setLoadingRoster] = useState(false);
+  const [remindingTicketId, setRemindingTicketId] = useState(null);
+  const [reminderError, setReminderError] = useState(null);
   const [selectedSessionId, setSelectedSessionId] = useState(null);
   const [loadingSessions, setLoadingSessions] = useState(true);
   const [weekDate, setWeekDate] = useState(null);
   const video = useRef(null);
   const controls = useRef(null);
   const generation = useRef(0);
+  const rosterRequest = useRef(0);
   const busyRef = useRef(false);
 
   useEffect(() => {
@@ -53,6 +56,7 @@ export default function CheckInPage({ managerOnly = false }) {
     return () => {
       active = false;
       generation.current += 1;
+      rosterRequest.current += 1;
       controls.current?.stop();
     };
   }, []);
@@ -76,17 +80,23 @@ export default function CheckInPage({ managerOnly = false }) {
       return;
     }
     stop();
+    const request = ++rosterRequest.current;
     setSelectedSessionId(sessionId);
     setRoster([]);
+    setReminderError(null);
     setCode('');
     setTicket(null);
     setVerified(false);
     setError('');
-    if (sessionId) {
-      setLoadingRoster(true);
-      try { setRoster(await paymentClient.getSessionRoster(sessionId)); }
-      catch (e) { setError(e.message); }
-      finally { setLoadingRoster(false); }
+    setLoadingRoster(Boolean(sessionId));
+    if (!sessionId) return;
+    try {
+      const players = await paymentClient.getSessionRoster(sessionId);
+      if (request === rosterRequest.current) setRoster(players);
+    } catch (e) {
+      if (request === rosterRequest.current) setError(e.message);
+    } finally {
+      if (request === rosterRequest.current) setLoadingRoster(false);
     }
   }
 
@@ -194,6 +204,23 @@ export default function CheckInPage({ managerOnly = false }) {
   }
   const displayedSessions = managerOnly ? sessions.filter(session => !hasEnded(session, now)) : sessions;
   const sessionOpen = selectedSession && (!managerOnly || canCheckIn(selectedSession, now));
+  const canSendReminder = !managerOnly && selectedSession?.sessionDate === venueToday(now)
+    && ['open', 'published', 'closed', 'ongoing'].includes(selectedSession.sessionStatus?.toLowerCase())
+    && !hasEnded(selectedSession, now);
+
+  async function remindPlayer(ticketId) {
+    if (!canSendReminder || remindingTicketId !== null) return;
+    setRemindingTicketId(ticketId);
+    setReminderError(null);
+    try {
+      await paymentClient.sendCheckInReminder(selectedSessionId, ticketId);
+      setRoster(players => players.map(player => player.ticketId === ticketId ? { ...player, reminderSent: true } : player));
+    } catch (e) {
+      setReminderError({ ticketId, message: e.message });
+    } finally {
+      setRemindingTicketId(null);
+    }
+  }
   useEffect(() => {
     if (managerOnly && !sessionOpen) {
       generation.current += 1;
@@ -223,12 +250,14 @@ export default function CheckInPage({ managerOnly = false }) {
         {selectedSession ? <div className="selected-session-summary">
           <strong>{selectedSession.sportName} · {selectedSession.courtName}</strong>
           <p>{managerOnly ? displayDate(selectedSession.sessionDate) : selectedSession.sessionDate} · {selectedSession.startTime} – {selectedSession.endTime}</p>
-          <p>{managerOnly && !sessionOpen ? 'Buổi hiện không thể điểm danh. Hãy chọn buổi khác.' : selectedSession.conditionMessage}</p>
+          <p>{managerOnly
+            ? (sessionOpen ? selectedSession.conditionMessage : 'Buổi hiện không thể điểm danh. Hãy chọn buổi khác.')
+            : sessionScheduleLabel(selectedSession, now) || selectedSession.conditionMessage}</p>
           <button type="button" className="button button-secondary" disabled={busy} onClick={() => selectSession(null)}>
             <ArrowLeft size={18} aria-hidden="true" />Chọn buổi khác
           </button>
         </div> : loadingSessions ? <p>Đang tải danh sách buổi được phân công…</p>
-          : !managerOnly ? <AssignedSessionsTimetable sessions={sessions} weekDate={weekDate}
+          : !managerOnly ? <AssignedSessionsTimetable sessions={sessions} weekDate={weekDate} now={now}
               onWeekDateChange={setWeekDate} onSelect={selectSession} busy={busy} />
           : displayedSessions.length === 0 ? <p>Hiện chưa có buổi nào được giao cho bạn.</p>
           : <div className="session-list">
@@ -236,25 +265,37 @@ export default function CheckInPage({ managerOnly = false }) {
               <button key={session.sessionId} type="button"
                 className={`session-option ${selectedSessionId === session.sessionId ? 'selected' : ''}`}
                 aria-pressed={selectedSessionId === session.sessionId}
-                disabled={busy || session.wholeCourt || (managerOnly && !canCheckIn(session, now))}
+                disabled={busy || (managerOnly && !canCheckIn(session, now))}
                 onClick={() => selectSession(session.sessionId)}>
                 <div className="session-option-header"><strong>{managerOnly ? sportLabel(session.sportName) : session.sportName}</strong><SessionConditionBadge code={managerOnly ? (canCheckIn(session, now) ? 'ready' : 'not_ready') : session.conditionCode} /></div>
                 <span>{session.courtName} · {session.venueName}</span>
                 <small>{managerOnly ? displayDate(session.sessionDate) : session.sessionDate} · {session.startTime} – {session.endTime}</small>
                 <small>{session.conditionMessage}</small>
-                <strong>{session.wholeCourt ? 'Thuê riêng · Không điểm danh' : managerOnly && !canCheckIn(session, now) ? 'Chưa thể điểm danh' : 'Mở điểm danh →'}</strong>
+                <strong>{managerOnly && !canCheckIn(session, now) ? 'Chưa thể điểm danh' : 'Mở điểm danh →'}</strong>
               </button>
             )}</ManagerList>}
           </div>}
       </section>
       {sessionOpen && <section className="checkin-panel checkin-roster" aria-labelledby="checkin-roster-title" aria-busy={loadingRoster}>
         <div className="checkin-panel-heading"><span className="checkin-icon"><UserRound size={22} aria-hidden="true" /></span>
-          <div><h3 id="checkin-roster-title">Người chơi của buổi</h3><p>Chỉ gồm vé đã thanh toán còn hiệu lực.</p></div>
+          <div><h3 id="checkin-roster-title">Người chơi của buổi</h3>
+            {roster.length > 0 && <p>{roster.filter(player => player.checkedIn).length}/{roster.length} người đã điểm danh</p>}
+          </div>
         </div>
         {loadingRoster ? <p role="status">Đang tải danh sách người chơi…</p> : roster.length === 0 ? <p>Chưa có vé hợp lệ trong buổi này.</p> : <div className="checkin-roster-list">
           {<ManagerList items={roster}>{player => <div className="checkin-roster-row" key={player.ticketId}>
-            <div><strong>{player.fullName}</strong><span>{player.groupGuest ? 'Vé nhóm' : skillTitle(player.currentBand)}{!player.groupGuest && player.isProvisional ? ' · Chưa xác nhận' : ''}</span></div>
-            <span className={`checkin-roster-status ${player.checkedIn ? 'is-checked' : ''}`}>{player.checkedIn ? 'Đã điểm danh' : 'Chưa điểm danh'}</span>
+            <div className="checkin-roster-player"><strong>{player.fullName}</strong><span>{player.groupGuest ? 'Vé nhóm' : skillTitle(player.currentBand)}{!player.groupGuest && player.isProvisional ? ' · Chưa xác nhận' : ''}</span></div>
+            <div className="checkin-roster-actions">
+              <span className={`checkin-roster-status ${player.checkedIn ? 'is-checked' : ''}`}>{player.checkedIn ? 'Đã điểm danh' : 'Chưa điểm danh'}</span>
+              {!managerOnly && !player.groupGuest && !player.checkedIn && (player.reminderSent
+                ? <small role="status">Đã gửi nhắc</small>
+                : canSendReminder && <button type="button" className="button button-secondary checkin-remind-button"
+                    aria-label={`Nhắc điểm danh cho ${player.fullName}`} disabled={remindingTicketId !== null}
+                    onClick={() => remindPlayer(player.ticketId)}>
+                    <Bell size={15} aria-hidden="true" />{remindingTicketId === player.ticketId ? 'Đang gửi…' : 'Nhắc điểm danh'}
+                  </button>)}
+            </div>
+            {reminderError?.ticketId === player.ticketId && <p className="checkin-reminder-error" role="alert">{reminderError.message}</p>}
           </div>}</ManagerList>}
         </div>}
       </section>}

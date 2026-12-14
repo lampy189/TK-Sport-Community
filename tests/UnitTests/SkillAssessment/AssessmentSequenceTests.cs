@@ -18,46 +18,27 @@ public sealed class AssessmentSequenceTests(ITestOutputHelper output)
     [Fact]
     public async Task UTC018_Open_CreatesDraft()
     {
-        await using var fixture = await AssessmentFixture.Create(output, "Draft with five unobserved marks, revision and opening audit");
+        await using var fixture = await AssessmentFixture.Create(output, "Draft without a score or comment, with revision and opening audit");
         var draft = await fixture.Open();
         Assert.Equal("draft", draft.Status);
         Assert.True(draft.Revision > 0);
-        Assert.Equal(5, draft.Marks.Count);
-        Assert.All(draft.Marks, mark => Assert.Null(mark.Score));
-        Assert.Empty(draft.StartingMarks);
-        Assert.Equal(BadmintonScoring.RubricVersion, draft.Rubric.Version);
+        Assert.Null(draft.TotalScore);
+        Assert.Null(draft.Comment);
+        Assert.Empty(fixture.Db.AssessmentScores);
         Assert.Single(fixture.Db.AuditLogs, log => log.Action == "assessment_opened");
     }
 
     [Fact]
-    public async Task OpeningDraftUsesLatestPublishedSliderValuesWithoutScoringTheDraft()
+    public async Task OpeningDraftDoesNotScoreFromPreviousObservation()
     {
-        await using var fixture = await AssessmentFixture.Create(output, "Previous referee scores serve as initial slider values only");
+        await using var fixture = await AssessmentFixture.Create(output, "An existing rating does not score a new draft");
         await fixture.SetRated(score: 65, band: "B4");
-        await fixture.AddObservation(days: -2, total: 60);
         await fixture.AddObservation(days: -1, total: 65);
-        var latest = await fixture.Db.Assessments.OrderByDescending(a => a.Id).FirstAsync();
-        var dimensions = fixture.Rubric.RubricDimensions.OrderBy(d => d.Id).Take(2).ToArray();
-        latest.AssessmentScores.Add(new AssessmentScore { Dimension = dimensions[0], Score = 2 });
-        latest.AssessmentScores.Add(new AssessmentScore { Dimension = dimensions[1], Score = 2 });
-        fixture.Db.AuditLogs.Add(new AuditLog
-        {
-            ActorId = latest.AssessorId,
-            Action = "assessment_saved",
-            EntityType = "Assessment",
-            EntityId = latest.Id,
-            NewValue = JsonSerializer.Serialize(new AssessmentEvidence(fixture.Clock.GetUtcNow(), [
-                new MarkInput(dimensions[0].Id, 2, "Previous observer's note", [6, 5, 4, 5]),
-                new MarkInput(dimensions[1].Id, 2, "[Chỉ số thành phần: A: 3/10 | B: 4/10 | C: 5/10 | D: 6/10] Previous note"),
-            ])),
-        });
-        await fixture.Db.SaveChangesAsync();
 
         var draft = await fixture.Open();
-        Assert.All(draft.Marks, mark => Assert.Null(mark.Score));
-        Assert.Equal(new short[] { 6, 5, 4, 5 }, draft.StartingMarks.Single(mark => mark.DimensionId == dimensions[0].Id).SliderScores);
-        Assert.Equal(new short[] { 3, 4, 5, 6 }, draft.StartingMarks.Single(mark => mark.DimensionId == dimensions[1].Id).SliderScores);
-        Assert.All(draft.StartingMarks, mark => Assert.Null(mark.Evidence));
+        Assert.Equal((short)65, draft.CurrentScore);
+        Assert.Null(draft.TotalScore);
+        Assert.Null(draft.Comment);
     }
 
     [Fact]
@@ -148,34 +129,28 @@ public sealed class AssessmentSequenceTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public async Task UTC028_Save_PersistsMarksAndAudit()
+    public async Task UTC028_Save_PersistsOverallScoreAndComment()
     {
         await using var fixture = await AssessmentFixture.Create(output, "Total 75 and B4; evidence persisted; draft revision advances; published profile stays at 20/B2");
         var draft = await fixture.Open();
-        var marks = Marks();
-        marks[0] = new MarkInput(1, 3, "Observed", [7, 8, 6, 8]);
-        var saved = await fixture.Save(draft, marks);
+        var saved = await fixture.Save(draft, 8, "Observed");
         Assert.Equal("draft", saved.Status);
         Assert.True(saved.Revision > draft.Revision);
         Assert.Equal((short)75, saved.TotalScore);
         Assert.Equal("B4", saved.BandResult);
-        Assert.Equal("Observed", saved.Marks[0].Evidence);
-        Assert.Equal(new short[] { 7, 8, 6, 8 }, saved.Marks[0].SliderScores);
+        Assert.Equal("Observed", saved.Comment);
+        Assert.Empty(fixture.Db.AssessmentScores);
         Assert.Single(fixture.Db.AuditLogs, log => log.Action == "assessment_saved");
         fixture.AssertProfileUnchanged();
     }
 
     [Fact]
-    public async Task UTC029_Save_AllowsUnobservedCriterion()
+    public async Task UTC029_Save_AllowsMissingComment()
     {
-        await using var fixture = await AssessmentFixture.Create(output, "Draft total and band stay null; profile and history unchanged");
-        var draft = await fixture.Open();
-        var marks = Marks();
-        marks[0] = marks[0] with { Score = null };
-        var saved = await fixture.Save(draft, marks);
-        Assert.Null(saved.Marks[0].Score);
-        Assert.Null(saved.TotalScore);
-        Assert.Null(saved.BandResult);
+        await using var fixture = await AssessmentFixture.Create(output, "Draft retains overall score without a comment");
+        var saved = await fixture.Save(await fixture.Open(), 7);
+        Assert.Null(saved.Comment);
+        Assert.Equal((short)65, saved.TotalScore);
         fixture.AssertProfileUnchanged();
     }
 
@@ -184,29 +159,27 @@ public sealed class AssessmentSequenceTests(ITestOutputHelper output)
     {
         await using var fixture = await AssessmentFixture.Create(output, "409; no save audit or score changes");
         var draft = await fixture.Open();
-        await Reject(409, () => fixture.Save(draft with { Revision = 0 }, Marks()));
+        await Reject(409, () => fixture.Save(draft with { Revision = 0 }, 8));
         Assert.Single(fixture.Db.AuditLogs);
-        Assert.All(fixture.Db.AssessmentScores, score => Assert.Null(score.Score));
+        Assert.Empty(fixture.Db.AssessmentScores);
     }
 
     [Fact]
-    public async Task UTC031_Save_RejectsIncompleteMarks()
+    public async Task UTC031_Save_RejectsMissingScore()
     {
-        await using var fixture = await AssessmentFixture.Create(output, "400; marks and audit unchanged");
+        await using var fixture = await AssessmentFixture.Create(output, "400; score and audit unchanged");
         var draft = await fixture.Open();
-        await Reject(400, () => fixture.Save(draft, Marks()[..4]));
+        await Reject(400, () => fixture.Save(draft, null));
         Assert.Single(fixture.Db.AuditLogs);
-        Assert.All(fixture.Db.AssessmentScores, score => Assert.Null(score.Score));
+        Assert.Empty(fixture.Db.AssessmentScores);
     }
 
     [Fact]
-    public async Task UTC032_Save_RejectsInvalidSliders()
+    public async Task UTC032_Save_RejectsInvalidScore()
     {
         await using var fixture = await AssessmentFixture.Create(output, "400; no save audit");
         var draft = await fixture.Open();
-        var marks = Marks();
-        marks[0] = marks[0] with { SliderScores = [5, 6, 7, 11] };
-        await Reject(400, () => fixture.Save(draft, marks));
+        await Reject(400, () => fixture.Save(draft, 11));
         Assert.Single(fixture.Db.AuditLogs);
     }
 
@@ -216,7 +189,7 @@ public sealed class AssessmentSequenceTests(ITestOutputHelper output)
         await using var fixture = await AssessmentFixture.Create(output, "409; published score and publication history preserved");
         var draft = await fixture.CompleteDraft();
         var published = await fixture.Publish(draft);
-        await Reject(409, () => fixture.Save(published, Marks()));
+        await Reject(409, () => fixture.Save(published, 8));
         Assert.Equal("published", fixture.Db.Assessments.Single().Status);
         Assert.Equal((short)75, fixture.Profile.CurrentScore);
         Assert.Single(fixture.Db.PlayerRatingHistories);
@@ -254,7 +227,7 @@ public sealed class AssessmentSequenceTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public async Task UTC036_Publish_RejectsUnobservedMarks()
+    public async Task UTC036_Publish_RejectsMissingScore()
     {
         await using var fixture = await AssessmentFixture.Create(output, "409; stays draft; profile and history unchanged");
         var draft = await fixture.Open();
@@ -291,43 +264,43 @@ public sealed class AssessmentSequenceTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public async Task UTC040_Publish_RejectsMissingPriorObservation()
+    public async Task UTC040_Publish_UsesOverallScoreWithoutPriorObservation()
     {
-        await using var fixture = await AssessmentFixture.Create(output, "409; remains draft; no publication history");
+        await using var fixture = await AssessmentFixture.Create(output, "A new overall score can update a rated profile");
         await fixture.SetRated(score: 65, band: "B4");
         var draft = await fixture.CompleteDraft();
-        await Reject(409, () => fixture.Publish(draft, 65, "B4"));
-        fixture.AssertDraftPreserved(draft, 65, "B4");
+        var published = await fixture.Publish(draft, 65, "B4");
+        Assert.Equal("published", published.Status);
+        Assert.Equal((short)75, fixture.Profile.CurrentScore);
+        Assert.Single(fixture.Db.PlayerRatingHistories);
     }
 
     [Fact]
-    public async Task UTC041_Publish_RejectsConfirmedBandChange()
+    public async Task UTC041_Publish_UpdatesBandFromOverallScore()
     {
-        await using var fixture = await AssessmentFixture.Create(output, "409; confirmed band B3 and draft retained; no history");
+        await using var fixture = await AssessmentFixture.Create(output, "A new score updates the confirmed band and history");
         await fixture.SetRated(score: 55, band: "B3");
         var draft = await fixture.CompleteDraft();
-        await fixture.AddObservation(days: -1, total: 65);
-        await Reject(409, () => fixture.Publish(draft, 55, "B3"));
-        fixture.AssertDraftPreserved(draft, 55, "B3");
+        var published = await fixture.Publish(draft, 55, "B3");
+        Assert.Equal("published", published.Status);
+        Assert.Equal("B4", fixture.Profile.CurrentBand);
+        Assert.Single(fixture.Db.PlayerRatingHistories);
     }
 
     [Fact]
-    public async Task UTC042_Publish_PublishesPeriodicSameBand()
+    public async Task UTC042_Publish_UsesTheSelectedScoreWithPriorHistory()
     {
-        await using var fixture = await AssessmentFixture.Create(output, "Published profile 70/B4; raw observation remains 75; one history");
+        await using var fixture = await AssessmentFixture.Create(output, "Published profile 75/B4 records the selected score");
         await fixture.SetRated(score: 65, band: "B4");
         var draft = await fixture.CompleteDraft();
         await fixture.AddObservation(days: -1, total: 64);
         var result = await fixture.Publish(draft, 65, "B4");
         Assert.Equal("published", result.Status);
         Assert.Equal((short)75, result.TotalScore);
-        Assert.Equal((short)70, fixture.Profile.CurrentScore);
+        Assert.Equal((short)75, fixture.Profile.CurrentScore);
         Assert.Equal("B4", fixture.Profile.CurrentBand);
-        Assert.Equal((short)70, Assert.Single(fixture.Db.PlayerRatingHistories).NewScore);
+        Assert.Equal((short)75, Assert.Single(fixture.Db.PlayerRatingHistories).NewScore);
     }
-
-    private static MarkInput[] Marks() =>
-        Enumerable.Range(1, 5).Select(id => new MarkInput(id, 3, null)).ToArray();
 
     private async Task Reject(int status, Func<Task> action)
     {
@@ -419,11 +392,11 @@ public sealed class AssessmentSequenceTests(ITestOutputHelper output)
                 checkedInBy = Ticket.CheckedInBy, activeRubric = Rubric.IsActive
             }, () => service.OpenAsync(Session.Id, player, actor, default));
 
-        public Task<AssessmentView> Save(AssessmentView draft, IReadOnlyList<MarkInput> marks) =>
-            Trace("SaveAsync", new { assessmentId = draft.Id, actorId = 10, draft.Revision, marks },
-                () => service.SaveAsync(draft.Id, 10, new SaveAssessmentRequest(draft.Revision, marks), default));
+        public Task<AssessmentView> Save(AssessmentView draft, short? overallScore, string? comment = null) =>
+            Trace("SaveAsync", new { assessmentId = draft.Id, actorId = 10, draft.Revision, overallScore, comment },
+                () => service.SaveAsync(draft.Id, 10, new SaveAssessmentRequest(draft.Revision, overallScore, comment), default));
 
-        public async Task<AssessmentView> CompleteDraft() => await Save(await Open(), Marks());
+        public async Task<AssessmentView> CompleteDraft() => await Save(await Open(), 8);
 
         public Task<AssessmentView> Publish(AssessmentView draft, short expectedScore = 20, string expectedBand = "B2") =>
             Trace("PublishAsync", new
@@ -442,7 +415,7 @@ public sealed class AssessmentSequenceTests(ITestOutputHelper output)
             output.WriteLine($"Actual ({method}): {JsonSerializer.Serialize(new
             {
                 result.Id, result.Status, result.Revision, result.TotalScore, result.BandResult,
-                result.CurrentScore, result.CurrentBand, rubric = result.Rubric.Version, result.Marks
+                result.CurrentScore, result.CurrentBand, result.Comment
             })}");
             return result;
         }

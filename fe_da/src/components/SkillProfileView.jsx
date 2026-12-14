@@ -1,7 +1,7 @@
 import { formatSkillScore, skillScore, skillBandFromScore, skillLevels, skillTitle } from "../config/skillScale";
 import PaginatedList from './ui/PaginatedList';
 import OverallSkillScoreField from './ui/OverallSkillScoreField';
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import SkillReviews from "../pages/skill/SkillReviews";
 import {
   Award,
@@ -115,17 +115,22 @@ function formatSessionInfo(item) {
   return parts.length > 0 ? parts.join(" · ") : null;
 }
 
-export default function SkillProfileView({ onBrowseSport }) {
+export default function SkillProfileView({ onBrowseSport, initialSurveySportId }) {
   const [overview, setOverview] = useState(null);
   const [officialResults, setOfficialResults] = useState({ 1: [], 2: [] });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
   // Selected sport tab: 1 = Badminton, 2 = Pickleball
-  const [selectedSportId, setSelectedSportId] = useState(1);
+  const [selectedSportId, setSelectedSportId] = useState(initialSurveySportId ?? 1);
 
   // Active sub-mode: false = Result & History, true = Self-assessment form
-  const [showSurveyForm, setShowSurveyForm] = useState(false);
+  const [showSurveyForm, setShowSurveyForm] = useState(initialSurveySportId != null);
+  const surveySectionRef = useRef(null);
+
+  useEffect(() => {
+    if (initialSurveySportId != null && !loading) surveySectionRef.current?.focus();
+  }, [initialSurveySportId, loading]);
 
   // Survey state: map of dimension.id -> score (0..4)
   const [overallScore, setOverallScore] = useState("");
@@ -188,12 +193,7 @@ export default function SkillProfileView({ onBrowseSport }) {
   }
 
   const activeProfile = useMemo(() => {
-    if (!overview?.profiles) return null;
-    return (
-      overview.profiles.find((p) => p.sportId === selectedSportId) ||
-      overview.profiles[0] ||
-      null
-    );
+    return overview?.profiles?.find((p) => p.sportId === selectedSportId) ?? null;
   }, [overview, selectedSportId]);
 
   useEffect(() => {
@@ -596,6 +596,8 @@ export default function SkillProfileView({ onBrowseSport }) {
         <section
           className={`sp-survey-section ${isPickleball ? "is-pickleball" : ""}`}
           aria-label="Khảo sát tự đánh giá trình độ ban đầu"
+          ref={surveySectionRef}
+          tabIndex={-1}
         >
           {!activeLock.canTakeSurvey ? (
             <div className="sp-locked-card">

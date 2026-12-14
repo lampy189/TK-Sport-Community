@@ -73,14 +73,6 @@ public sealed class SkillAssessmentRepository(Sep490Context db, TimeProvider clo
     public Task<int> SaveAsync(CancellationToken ct) => db.SaveChangesAsync(ct);
     public Task<bool> CheckAttendanceTicketsExistsAsync(long sessionId, PlayerSportProfile profile, CancellationToken ct) => db.Tickets.AnyAsync(t => t.SessionId == sessionId && t.PlayerId == profile.PlayerId && (t.TicketCode == null || !t.TicketCode.StartsWith(GroupTicketCode.GuestPrefix)) && t.Status == "checkedin" && t.CheckedInBy != null && t.Order.Status == "paid", ct);
     public Task<Assessment?> LoadAsync(long id, CancellationToken ct) => Assessments.SingleOrDefaultAsync(a => a.Id == id, ct);
-    public Task<Assessment?> LatestPublishedObservationAsync(long profileId, long assessmentId, CancellationToken ct) =>
-        db.Assessments.AsNoTracking().Include(a => a.AssessmentScores).ThenInclude(s => s.Dimension)
-            .Where(a => a.PlayerSportProfileId == profileId && a.Id != assessmentId && a.SessionId != null
-                && a.AssessmentType == "on_court" && a.Status == "published")
-            .OrderByDescending(a => a.Session!.SessionDate)
-            .ThenByDescending(a => a.Session!.TimeSlot.StartTime)
-            .ThenByDescending(a => a.Id)
-            .FirstOrDefaultAsync(ct);
     public Task<Session> PublishSessionsAsync(CancellationToken ct, Assessment a) => db.Sessions.Include(s => s.TimeSlot).SingleAsync(s => s.Id == a.SessionId, ct);
     public Task<bool> PublishAssessmentsExistsAsync(CancellationToken ct, PlayerSportProfile profile, DateOnly observedDate, TimeOnly observedTime) => db.Assessments.AnyAsync(x => x.PlayerSportProfileId == profile.Id && x.Status == "published" && x.SessionId != null && (x.Session!.SessionDate > observedDate || (x.Session.SessionDate == observedDate && x.Session.TimeSlot.StartTime > observedTime)), ct);
     public void AddPlayerRatingHistories(PlayerRatingHistory value) => db.PlayerRatingHistories.Add(value);

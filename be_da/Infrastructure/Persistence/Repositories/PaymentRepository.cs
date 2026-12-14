@@ -14,7 +14,7 @@ using TKSC.Infrastructure.Persistence.Contexts;
 using TKSC.Application.Mappings;
 
 namespace TKSC.Infrastructure.Persistence.Repositories;
-public sealed class PaymentRepository(Sep490Context db) : IPaymentRepository
+public sealed partial class PaymentRepository(Sep490Context db) : IPaymentRepository
 {
     public async Task<OrderSummary?> GetOrderAsync(long orderId, long payerId)
     {
@@ -183,10 +183,7 @@ public sealed class PaymentRepository(Sep490Context db) : IPaymentRepository
              OR EXISTS(SELECT 1 FROM dbo.users u JOIN dbo.roles r ON r.id=u.role_id WHERE u.id={actorId}
                AND LOWER(r.code)='manager' AND LOWER(u.status)='active' AND u.deleted_at IS NULL AND u.venue_id=c.venue_id)
             """) : db.Sessions.Where(s => s.SessionReferees.Any(sr => sr.RefereeId == actorId));
-        var sessions = await scoped.AsNoTracking().OrderBy(sr => sr.SessionDate).ThenBy(sr => sr.TimeSlot.StartTime).Select(sr => new AssignedSessionSummary(sr.Id, sr.Sport.Name, sr.Court.Name ?? "Sân chưa đặt tên", sr.Court.Venue.Name ?? "TK Sport", sr.SessionDate, sr.TimeSlot.StartTime, sr.TimeSlot.EndTime, sr.Status, sr.Band, sr.Capacity, (short)sr.Tickets.Count(t => t.Status.ToLower() == "confirmed" || t.Status.ToLower() == "checkedin" || ((t.Status.ToLower() == "pending" || t.Status.ToLower() == "reserved") && t.Order.ExpiresAt > DateTimeOffset.UtcNow)), true, "not_ready", "Đang chờ kiểm tra điều kiện buổi chơi.") {
-            WholeCourt = sr.Tickets.Any(t => t.Order.OrderCode.StartsWith(WholeCourtBooking.OrderPrefix) && (t.Status == "confirmed" || t.Status == "paid" || t.Status == "valid" || ((t.Status == "pending" || t.Status == "reserved") && t.Order.ExpiresAt > DateTimeOffset.UtcNow))),
-            NeedsReferee = sr.Tickets.Any(t => t.Order.OrderCode.StartsWith("SBO-COURT-REF-") && (t.Status == "confirmed" || t.Status == "paid" || t.Status == "valid" || ((t.Status == "pending" || t.Status == "reserved") && t.Order.ExpiresAt > DateTimeOffset.UtcNow)))
-        }).ToListAsync();
+        var sessions = await scoped.AsNoTracking().OrderBy(sr => sr.SessionDate).ThenBy(sr => sr.TimeSlot.StartTime).Select(sr => new AssignedSessionSummary(sr.Id, sr.Sport.Name, sr.Court.Name ?? "Sân chưa đặt tên", sr.Court.Venue.Name ?? "TK Sport", sr.SessionDate, sr.TimeSlot.StartTime, sr.TimeSlot.EndTime, sr.Status, sr.Band, sr.Capacity, (short)sr.Tickets.Count(t => t.Status.ToLower() == "confirmed" || t.Status.ToLower() == "checkedin" || ((t.Status.ToLower() == "pending" || t.Status.ToLower() == "reserved") && t.Order.ExpiresAt > DateTimeOffset.UtcNow)), true, "not_ready", "Đang chờ kiểm tra điều kiện buổi chơi.")).ToListAsync();
         return sessions;
     }
 
@@ -204,7 +201,6 @@ public sealed class PaymentRepository(Sep490Context db) : IPaymentRepository
 
         return await db.Tickets.AsNoTracking()
             .Where(t => t.SessionId == sessionId
-                && !t.Order.OrderCode.StartsWith(WholeCourtBooking.OrderPrefix)
                 && t.Order.Status.ToLower() == "paid"
                 && (t.Status.ToLower() == "confirmed" || t.Status.ToLower() == "checkedin"))
             .OrderBy(t => t.Player.User.FullName).ThenBy(t => t.Id)
@@ -214,6 +210,8 @@ public sealed class PaymentRepository(Sep490Context db) : IPaymentRepository
                 t.Player.PlayerSportProfiles.Where(p => p.SportId == t.Session.SportId).Select(p => p.RatingStatus).FirstOrDefault() == null
                     || t.Player.PlayerSportProfiles.Where(p => p.SportId == t.Session.SportId).Select(p => p.RatingStatus).FirstOrDefault()!.ToLower() != "rated",
                 t.CheckedInBy != null || t.Status.ToLower() == "checkedin",
+                db.Notifications.Any(n => n.ReferenceId == t.Id && n.UserId == t.Player.UserId
+                    && n.Channel == "web" && n.ReferenceType == TicketNotifications.CheckInReminder),
                 t.TicketCode != null && t.TicketCode.StartsWith(GroupTicketCode.GuestPrefix)))
             .ToListAsync();
     }

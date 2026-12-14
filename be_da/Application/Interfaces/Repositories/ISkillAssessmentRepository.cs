@@ -27,7 +27,6 @@ public interface ISkillAssessmentRepository
     Task<int> SaveAsync(CancellationToken ct);
     Task<bool> CheckAttendanceTicketsExistsAsync(long sessionId, PlayerSportProfile profile, CancellationToken ct);
     Task<Assessment?> LoadAsync(long id, CancellationToken ct);
-    Task<Assessment?> LatestPublishedObservationAsync(long profileId, long assessmentId, CancellationToken ct);
     Task<Session> PublishSessionsAsync(CancellationToken ct, Assessment a);
     Task<bool> PublishAssessmentsExistsAsync(CancellationToken ct, PlayerSportProfile profile, DateOnly observedDate, TimeOnly observedTime);
     void AddPlayerRatingHistories(PlayerRatingHistory value);
