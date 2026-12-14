@@ -12,4 +12,5 @@ public interface ITicketCheckInService
     Task<IReadOnlyList<AssignedSessionSummary>> GetAssignedSessionsAsync(long actorId);
     Task<IReadOnlyList<CheckInRosterEntry>> GetSessionRosterAsync(long sessionId, long actorId);
     Task<CheckInResult> ExecuteAsync(string? ticketCode, long actorId, bool manager, bool confirm, long? expectedSessionId = null, long? expectedTicketId = null);
+    Task SendReminderAsync(long sessionId, long ticketId, long refereeId, CancellationToken ct);
 }
