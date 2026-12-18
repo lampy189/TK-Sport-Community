@@ -1,5 +1,6 @@
 import { formatSkillScore, skillTitle } from "../../config/skillScale";
 import { matchesText } from '../../components/ui/managerUiState';
+import OverallSkillScoreField from "../../components/ui/OverallSkillScoreField";
 import PaginatedList from '../../components/ui/PaginatedList';
 import { useEffect, useState } from "react";
 import { workflowRequest } from "../workflowClient";
@@ -34,9 +35,9 @@ function Decision({ row, role, reload }) {
   if (role !== "manager") return null;
   if (row.status === "Pending") return <p>Chờ Trọng tài ghi nhận ý kiến review trước khi quyết định.</p>;
   return <ReasonForm label="Phê duyệt kết quả" onSubmit={async reason => {
-    await workflowRequest(`${base}/appeals/${row.id}/decision`, "POST", { reason, correct: choice === "correct", score: choice === "correct" ? Number(score) : null, expectedHistoryId: row.expectedHistoryId }); await reload();
+    await workflowRequest(`${base}/appeals/${row.id}/decision`, "POST", { reason, correct: choice === "correct", overallScore: choice === "correct" ? Number(score) : null, expectedHistoryId: row.expectedHistoryId }); await reload();
   }}><label>Quyết định<select value={choice} onChange={e => setChoice(e.target.value)}><option value="keep">Giữ nguyên điểm</option><option value="correct">Điều chỉnh điểm</option></select></label>
-    {choice === "correct" && <label>Điểm điều chỉnh (0–100)<input type="number" min="0" max="100" step="1" required value={score} onChange={e => setScore(e.target.value)} /></label>}
+    {choice === "correct" && <OverallSkillScoreField label="Điểm điều chỉnh (1–10)" value={score} onChange={setScore} />}
   </ReasonForm>;
 }
 
@@ -80,7 +81,6 @@ function ReviewList({ role, sportId, openOnly }) {
         {row.reason && <p>{row.reason}</p>}
         {row.events?.map((event, i) => <p key={i}><time>{new Date(event.at).toLocaleString("vi-VN")}</time> · {labels[event.status] || event.status}: {event.reason}</p>)}
         {row.history?.length > 0 && <details><summary>Lịch sử kết quả</summary>{row.history.map(h => <p key={h.id}>#{h.id}: {formatSkillScore(h.oldScore)} · {skillTitle(h.oldBand)} → {formatSkillScore(h.newScore)} · {skillTitle(h.newBand)}</p>)}</details>}
-        {role !== "player" && row.evidence && <details><summary>Bằng chứng chấm điểm (nội bộ)</summary>{(row.evidence.Marks || []).map(m => <p key={m.DimensionId}>Tiêu chí #{m.DimensionId}: {m.Score ?? "Chưa quan sát"} — {m.Evidence || "Chưa có ghi chú"}</p>)}</details>}
         <Decision row={row} role={role} reload={reload} />
       </article>}</PaginatedList>}
     </>}

@@ -1,5 +1,6 @@
 using TKSC.Application.DTOs;
 using TKSC.Domain.Exceptions;
+using TKSC.Domain.Assessments;
 using TKSC.Domain.Entities;
 
 namespace TKSC.Application.Services;
@@ -14,5 +15,7 @@ public static class SkillReviewRules
             throw new AssessmentException(409, "Chỉ xử lý ngoại lệ cho buổi đã công bố và chưa bắt đầu.");
     }
 
-    public static short CorrectedScore(short? score) => score is null or < 0 or > 100 ? throw new AssessmentException(400, "Điểm điều chỉnh phải từ 0 đến 100.") : score.Value;
+    public static short CorrectedScore(short? score) => score is short valid && OverallSkillScore.IsValid(valid)
+        ? OverallSkillScore.ToStoredScore(valid)
+        : throw new AssessmentException(400, "Điểm điều chỉnh phải là số nguyên từ 1 đến 10.");
 }

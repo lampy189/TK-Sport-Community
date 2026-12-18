@@ -1,3 +1,4 @@
+import { sessionAverageSkill } from "../../config/skillScale";
 import { useEffect, useState } from "react";
 import {
   ArrowUpRight,
@@ -155,9 +156,7 @@ export default function PlayerHome({
                     {timeLabel(session)}
                   </li>
                 </ul>
-                {session.band && (
-                  <p className="player-session-band">Trình độ {session.band}</p>
-                )}
+                <p className="player-session-band">{sessionAverageSkill(session.averageSkillScore)}</p>
                 <div className="player-session-bottom">
                   <span>
                     {Number.isFinite(session.priceVnd) && (

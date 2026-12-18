@@ -136,7 +136,7 @@ public sealed class RatingAppealSequenceTests(ITestOutputHelper output)
         output.WriteLine("V03 DecideAppeal | Expected: Corrected; profile 85/B5; one correction history; reviewer 30 and decision audit saved");
         await using var fixture = await Fixture.Create(output);
         var id = await fixture.Reviewed();
-        Assert.Equal("Corrected", await fixture.Decide(id, true, 85));
+        Assert.Equal("Corrected", await fixture.Decide(id, true, 9));
         fixture.AssertDecision("Corrected", 85, "B5", 2);
         var correction = fixture.Db.PlayerRatingHistories.OrderBy(x => x.Id).Last();
         Assert.Equal((short)65, correction.OldScore);
@@ -150,7 +150,7 @@ public sealed class RatingAppealSequenceTests(ITestOutputHelper output)
         output.WriteLine("V03 DecideAppeal | Expected: HTTP 409; appeal stays UnderReview; score, history and audit unchanged");
         await using var fixture = await Fixture.Create(output);
         var id = await fixture.Reviewed();
-        await fixture.Reject(409, () => fixture.Decide(id, true, 85, 999));
+        await fixture.Reject(409, () => fixture.Decide(id, true, 9, 999));
         fixture.AssertUndecided("UnderReview");
     }
 
@@ -192,7 +192,7 @@ public sealed class RatingAppealSequenceTests(ITestOutputHelper output)
         output.WriteLine("V03 DecideAppeal | Expected: HTTP 400; no decision, rating or history change");
         await using var fixture = await Fixture.Create(output);
         var id = await fixture.Reviewed();
-        await fixture.Reject(400, () => fixture.Decide(id, true, 101));
+        await fixture.Reject(400, () => fixture.Decide(id, true, 11));
         fixture.AssertUndecided("UnderReview");
     }
 
@@ -202,8 +202,8 @@ public sealed class RatingAppealSequenceTests(ITestOutputHelper output)
         output.WriteLine("V03 DecideAppeal | Expected: HTTP 409; one decision audit and one correction history");
         await using var fixture = await Fixture.Create(output);
         var id = await fixture.Reviewed();
-        await fixture.Decide(id, true, 85);
-        await fixture.Reject(409, () => fixture.Decide(id, true, 85));
+        await fixture.Decide(id, true, 9);
+        await fixture.Reject(409, () => fixture.Decide(id, true, 9));
         fixture.AssertDecision("Corrected", 85, "B5", 2);
     }
 

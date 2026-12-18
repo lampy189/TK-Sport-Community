@@ -5,6 +5,7 @@ using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Options;
 using TKSC.Application.Interfaces.Services;
 using TKSC.Domain.Exceptions;
+using TKSC.Domain.Assessments;
 
 namespace be_da.Infrastructure.Services;
 
@@ -66,7 +67,12 @@ public sealed class ZaloBookingService(SqlZaloStore store, IZaloIntentInterprete
                 return Quote(state);
             case "profile":
                 if(!string.IsNullOrWhiteSpace(intent.Name)) state.Name=intent.Name.Trim();
-                if(intent.Score.HasValue) { state.Score=intent.Score; state.ScoreSportId=state.Selected?.SportId; }
+                if (intent.Score is int score)
+                {
+                    if (score is < 1 or > 10) return new("Bạn hãy chọn một số nguyên từ 1 đến 10.");
+                    state.Score = OverallSkillScore.ToStoredScore((short)score);
+                    state.ScoreSportId = state.Selected?.SportId;
+                }
                 return state.Selected is null ? new("Đã nhận thông tin bạn tự khai. Bạn muốn chơi môn gì, ngày và giờ nào?") : Quote(state);
             case "confirm":
                 if(options.Value.VenueId.HasValue && state.Selected?.VenueId!=options.Value.VenueId)
@@ -102,7 +108,7 @@ public sealed class ZaloBookingService(SqlZaloStore store, IZaloIntentInterprete
         state.QuoteExpiresAt=null;
         if(string.IsNullOrWhiteSpace(state.Name)) return new("Bạn cho tôi tên người tham gia nhé. Thông tin đặt vé sẽ được lưu để sân kiểm tra khi đến chơi.");
         state.QuoteExpiresAt=clock.GetUtcNow().AddMinutes(5);
-        return new($"Xác nhận 1 vé: {Describe(state.Selected!)}. Người chơi: {state.Name}. Báo giá có hiệu lực 5 phút. Sau khi giữ chỗ, thanh toán trong tối đa 15 phút và trước giờ chơi. Bạn đồng ý đăng ký không?");
+        return new($"Xác nhận 1 vé: {Describe(state.Selected!)}. Người chơi: {state.Name}{(state.Score is int score ? $"; tự khai {OverallSkillScore.FromStoredScore(score)}/10" : "")}. Báo giá có hiệu lực 5 phút. Sau khi giữ chỗ, thanh toán trong tối đa 15 phút và trước giờ chơi. Bạn đồng ý đăng ký không?");
     }
     public bool Available(SessionSummary s) => s.AvailableSlots>0 && s.PriceVnd>0
         && s.Status.ToLowerInvariant() is ("open" or "published")

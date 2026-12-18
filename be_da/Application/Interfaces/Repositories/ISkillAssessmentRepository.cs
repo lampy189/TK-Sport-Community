@@ -27,13 +27,10 @@ public interface ISkillAssessmentRepository
     Task<int> SaveAsync(CancellationToken ct);
     Task<bool> CheckAttendanceTicketsExistsAsync(long sessionId, PlayerSportProfile profile, CancellationToken ct);
     Task<Assessment?> LoadAsync(long id, CancellationToken ct);
-    Task<Assessment?> LatestPublishedObservationAsync(long profileId, long assessmentId, CancellationToken ct);
     Task<Session> PublishSessionsAsync(CancellationToken ct, Assessment a);
     Task<bool> PublishAssessmentsExistsAsync(CancellationToken ct, PlayerSportProfile profile, DateOnly observedDate, TimeOnly observedTime);
-    Task<Assessment?> PublishAssessmentsAsync(CancellationToken ct, Assessment a, PlayerSportProfile profile, DateOnly observedDate, TimeOnly observedTime);
-    Task<bool> PublishPlayerRatingHistoriesExistsAsync(CancellationToken ct, PlayerSportProfile profile);
     void AddPlayerRatingHistories(PlayerRatingHistory value);
     void AddAuditLogs(AuditLog value);
+    Task<string?> LatestAssessmentAuditPayloadAsync(long id, string action, CancellationToken ct);
     Task<long?> RevisionAuditLogsMaxAsync(long id, CancellationToken ct);
-    Task<string?> EvidenceAuditLogsAsync(long id, CancellationToken ct);
 }
