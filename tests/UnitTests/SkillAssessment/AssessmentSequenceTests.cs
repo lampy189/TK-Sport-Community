@@ -69,7 +69,7 @@ public sealed class AssessmentSequenceTests(ITestOutputHelper output)
         Assert.Equal(first.Id, reopened.Id);
         Assert.Equal(first.Revision, reopened.Revision);
         Assert.Single(fixture.Db.Assessments);
-        Assert.Single(fixture.Db.AuditLogs);
+        Assert.Single(fixture.Db.AuditLogs.Where(log => log.EntityType == "Assessment"));
     }
 
     [Fact]
@@ -78,7 +78,7 @@ public sealed class AssessmentSequenceTests(ITestOutputHelper output)
         await using var fixture = await AssessmentFixture.Create(output, "403; no assessment or audit written");
         await Reject(403, () => fixture.Open(actor: 99));
         Assert.Empty(fixture.Db.Assessments);
-        Assert.Empty(fixture.Db.AuditLogs);
+        Assert.Empty(fixture.Db.AuditLogs.Where(log => log.EntityType == "Assessment"));
     }
 
     [Fact]
@@ -87,6 +87,16 @@ public sealed class AssessmentSequenceTests(ITestOutputHelper output)
         await using var fixture = await AssessmentFixture.Create(output, "409; no draft");
         fixture.Ticket.Status = "confirmed";
         fixture.Ticket.CheckedInBy = null;
+        await fixture.Db.SaveChangesAsync();
+        await Reject(409, () => fixture.Open());
+        Assert.Empty(fixture.Db.Assessments);
+    }
+
+    [Fact]
+    public async Task OpenRejectsPaidCheckedInTicketWithoutAssessmentConsent()
+    {
+        await using var fixture = await AssessmentFixture.Create(output, "409; no assessment without consent");
+        fixture.Db.AuditLogs.Remove(fixture.Db.AuditLogs.Single(log => log.Action == "assessment_requested"));
         await fixture.Db.SaveChangesAsync();
         await Reject(409, () => fixture.Open());
         Assert.Empty(fixture.Db.Assessments);
@@ -185,7 +195,7 @@ public sealed class AssessmentSequenceTests(ITestOutputHelper output)
         await using var fixture = await AssessmentFixture.Create(output, "409; no save audit or score changes");
         var draft = await fixture.Open();
         await Reject(409, () => fixture.Save(draft with { Revision = 0 }, Marks()));
-        Assert.Single(fixture.Db.AuditLogs);
+        Assert.Single(fixture.Db.AuditLogs.Where(log => log.EntityType == "Assessment"));
         Assert.All(fixture.Db.AssessmentScores, score => Assert.Null(score.Score));
     }
 
@@ -195,7 +205,7 @@ public sealed class AssessmentSequenceTests(ITestOutputHelper output)
         await using var fixture = await AssessmentFixture.Create(output, "400; marks and audit unchanged");
         var draft = await fixture.Open();
         await Reject(400, () => fixture.Save(draft, Marks()[..4]));
-        Assert.Single(fixture.Db.AuditLogs);
+        Assert.Single(fixture.Db.AuditLogs.Where(log => log.EntityType == "Assessment"));
         Assert.All(fixture.Db.AssessmentScores, score => Assert.Null(score.Score));
     }
 
@@ -207,7 +217,7 @@ public sealed class AssessmentSequenceTests(ITestOutputHelper output)
         var marks = Marks();
         marks[0] = marks[0] with { SliderScores = [5, 6, 7, 11] };
         await Reject(400, () => fixture.Save(draft, marks));
-        Assert.Single(fixture.Db.AuditLogs);
+        Assert.Single(fixture.Db.AuditLogs.Where(log => log.EntityType == "Assessment"));
     }
 
     [Fact]
@@ -402,7 +412,8 @@ public sealed class AssessmentSequenceTests(ITestOutputHelper output)
         public static async Task<AssessmentFixture> Create(ITestOutputHelper output, string expected)
         {
             var fixture = new AssessmentFixture(output);
-            fixture.Db.AddRange(fixture.Profile, fixture.Rubric, fixture.Ticket);
+            fixture.Db.AddRange(fixture.Profile, fixture.Rubric, fixture.Ticket,
+                new AuditLog { EntityType = "Ticket", EntityId = fixture.Ticket.Id, Action = "assessment_requested" });
             await fixture.Db.SaveChangesAsync();
             output.WriteLine($"Expected: {expected}");
             return fixture;

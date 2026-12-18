@@ -1,4 +1,3 @@
-import { bookingSkillLevel, skillLevels } from "../../config/skillScale";
 import { displayDate, sportLabel, matchesText } from '../../components/ui/managerUiState';
 import PaginatedList from '../../components/ui/PaginatedList';
 import { useEffect, useMemo, useState } from 'react';
@@ -11,7 +10,7 @@ import './session-management.css';
 import { hasEnded, sessionTime, venueToday } from './sessionTime';
 
 const root = '/api/sessions/manage';
-const blank = () => ({ sportId: '', courtId: '', timeSlotId: '', sessionDate: venueToday(), band: '', capacity: '8', priceVnd: '0' });
+const blank = () => ({ sportId: '', courtId: '', timeSlotId: '', sessionDate: venueToday(), capacity: '8', priceVnd: '0' });
 const money = value => `${Number(value || 0).toLocaleString('vi-VN')} ₫`;
 const statusNames = { Draft: 'Nháp', Open: 'Đang mở', Published: 'Đang mở', Closed: 'Đã đóng', cancelled: 'Đã hủy', completed: 'Đã kết thúc' };
 
@@ -61,7 +60,7 @@ export default function SessionManagementPage() {
   function choose(session) {
     if (hasEnded(session)) return;
     setSelectedId(session.id);
-    setForm({ sportId: String(session.sportId), courtId: String(session.courtId), timeSlotId: String(session.timeSlotId), sessionDate: session.sessionDate, band: session.band ?? '', capacity: String(session.capacity), priceVnd: String(session.priceVnd) });
+    setForm({ sportId: String(session.sportId), courtId: String(session.courtId), timeSlotId: String(session.timeSlotId), sessionDate: session.sessionDate, capacity: String(session.capacity), priceVnd: String(session.priceVnd) });
     setRefereeIds(session.referees.map(person => String(person.id)));
     setStaffIds(session.staff.map(person => String(person.id)));
     setError('');
@@ -86,7 +85,7 @@ export default function SessionManagementPage() {
     if (!availableSlots.some(slot => String(slot.id) === form.timeSlotId && sessionTime(form.sessionDate, slot.startTime) > Date.now())) { setError('Chọn khung giờ chưa bắt đầu.'); return; }
     setBusy(true); setError(''); setNotice('');
     try {
-      const body = { ...form, sportId: Number(form.sportId), courtId: Number(form.courtId), timeSlotId: Number(form.timeSlotId), capacity: Number(form.capacity), priceVnd: Number(form.priceVnd), band: form.band || null };
+      const body = { ...form, sportId: Number(form.sportId), courtId: Number(form.courtId), timeSlotId: Number(form.timeSlotId), capacity: Number(form.capacity), priceVnd: Number(form.priceVnd) };
       const saved = await workflowRequest(selectedId ? `${root}/${selectedId}` : root, selectedId ? 'PUT' : 'POST', body);
       const id = saved.id;
       const assigned = await workflowRequest(`${root}/${id}/assignments`, 'PUT', { refereeIds: refereeIds.map(Number), staffIds: staffIds.map(Number) });
@@ -145,11 +144,8 @@ export default function SessionManagementPage() {
             <label>Khung giờ<select required value={validSlot ? form.timeSlotId : ''} onChange={event => setForm(current => ({ ...current, timeSlotId: event.target.value }))} disabled={busy}><option value="">Chọn giờ</option>{availableSlots.map(slot => <option key={slot.id} value={slot.id}>{slot.label}</option>)}</select></label>
             <label>Sức chứa<input type="number" min="1" max="8" required value={form.capacity} onChange={event => setForm(current => ({ ...current, capacity: event.target.value }))} disabled={busy || (occupied > 0 && Number(form.capacity) < occupied)} /></label>
             <label>Giá vé (VND)<input type="number" min="0" step="1000" required value={form.priceVnd} onChange={event => setForm(current => ({ ...current, priceVnd: event.target.value }))} disabled={busy || occupied > 0} /></label>
-            <label>Trình độ buổi chơi<select value={form.band} onChange={event => setForm(current => ({ ...current, band: event.target.value }))} disabled={busy || occupied > 0}><option value="">Mọi trình độ</option>{form.band && !bookingSkillLevel(form.band) && <option value={form.band}>{form.band}</option>}{skillLevels.map(level => (
-              <option key={level.code} value={bookingSkillLevel(form.band) === level ? form.band : level.code}>{level.title} · {level.range} điểm</option>
-            ))}</select></label>
           </div>
-          {occupied > 0 && <p className="manager-session-lock">Buổi có {occupied} vé đang giữ hoặc đã xác nhận. Môn, sân, giờ, giá và trình độ được khóa.</p>}
+          {occupied > 0 && <p className="manager-session-lock">Buổi có {occupied} vé đang giữ hoặc đã xác nhận. Môn, sân, giờ, giá được khóa.</p>}
           <fieldset className="manager-session-people" disabled={busy}>
             <legend><UserRound size={17} />Trọng tài <span>Bắt buộc ít nhất một người để mở đăng ký</span></legend>
             {options.personnel.filter(person => person.role.toLowerCase() === 'referee').map(person => <label key={person.id}><input type="checkbox" checked={refereeIds.includes(String(person.id))} onChange={() => toggle(setRefereeIds, refereeIds, String(person.id))} />{person.name}</label>)}

@@ -30,6 +30,7 @@ public sealed partial class TicketAftercareRepository(Sep490Context db, TimeProv
 
     public async Task LockOrder(long id) => _ = await db.SocialBookingOrders.FromSqlInterpolated($"SELECT * FROM social_booking_orders WITH (UPDLOCK,HOLDLOCK) WHERE id={id}").SingleOrDefaultAsync();
     private IQueryable<Ticket> Occupied(long sessionId, long except = 0) => db.Tickets.Where(t => t.SessionId == sessionId && t.Id != except && (new[] { "confirmed", "checkedin", "valid", "paid" }.Contains(t.Status.ToLower()) || (new[] { "pending", "reserved" }.Contains(t.Status.ToLower()) && t.Order.ExpiresAt > Now)));
+    public Task<bool> HasAssessmentRequestAsync(long ticketId) => db.AuditLogs.AnyAsync(a => a.Action == "assessment_requested" && a.EntityType == "Ticket" && a.EntityId == ticketId);
     public void AddAuditLogs(AuditLog value) => db.AuditLogs.Add(value);
     public void AddNotifications(IEnumerable<Notification> value) => db.Notifications.AddRange(value);
     public Task<Session?> SessionSessionsAsync(long id) => be_da.Infrastructure.Persistence.OwnerPrice.Resolve(db, db.Sessions.FromSqlInterpolated($"SELECT * FROM sessions WITH (UPDLOCK,HOLDLOCK) WHERE id={id}").SingleOrDefaultAsync());
@@ -37,8 +38,6 @@ public sealed partial class TicketAftercareRepository(Sep490Context db, TimeProv
     public Task<long?> TicketTicketsAsync(long id) => db.Tickets.Where(t => t.Id == id).Select(t => (long? )t.OrderId).SingleOrDefaultAsync();
     public Task<Ticket> GetTicketDetailsAsync(long id) => db.Tickets.Include(t => t.Order).ThenInclude(o => o.Payments).Include(t => t.Player).ThenInclude(p => p.User).Include(t => t.Refunds).SingleAsync(t => t.Id == id);
     public Task<bool> EligibilityPlayersExistsAsync(long playerId) => db.Players.AnyAsync(p => p.Id == playerId && p.User.DeletedAt == null && p.User.Status.ToLower() == "active");
-    public Task<bool> EligibilitySessionExceptionsExistsAsync(long playerId, Session session) => db.SessionExceptions.AnyAsync(e => e.PlayerId == playerId && e.SessionId == session.Id && e.ApprovedBy != null);
-    public Task<PlayerSportProfile?> EligibilityPlayerSportProfilesAsync(long playerId, Session session) => db.PlayerSportProfiles.SingleOrDefaultAsync(p => p.PlayerId == playerId && p.SportId == session.SportId);
     public Task<bool> EligibilityTicketsExistsAsync(long playerId, Session session, long except, DateTimeOffset now) => db.Tickets.AnyAsync(t => t.Id != except && t.PlayerId == playerId && t.Session.SessionDate == session.SessionDate && t.Session.TimeSlot.StartTime < session.TimeSlot.EndTime && t.Session.TimeSlot.EndTime > session.TimeSlot.StartTime && (new[] { "confirmed", "checkedin", "valid", "paid" }.Contains(t.Status.ToLower()) || (new[] { "pending", "reserved" }.Contains(t.Status.ToLower()) && t.Order.ExpiresAt > now)));
     public Task<List<TicketFunding>> FundingTicketFundingListAsync(Ticket t) => db.TicketFunding.Where(f => f.TicketId == t.Id && !f.Retired).OrderBy(f => f.Id).ToListAsync();
     public Task<Payment?> FundingPaymentsAsync(Ticket t) => db.Payments.Where(p => p.OrderId == t.OrderId && p.BankTransactions.Any(b => b.MatchStatus == "matched")).FirstOrDefaultAsync();
@@ -57,9 +56,10 @@ public sealed partial class TicketAftercareRepository(Sep490Context db, TimeProv
         foreach(var session in sessions) await be_da.Infrastructure.Persistence.OwnerPrice.Resolve(db,Task.FromResult<Session?>(session));
         return sessions;
     }
-    public Task<int> OptionsCountAsync(Session target) => Occupied(target.Id).CountAsync();
+    public Task<int> OptionsCountAsync(Session target) => RequestChangeCountAsync(target.Id);
     public Task<bool> RequestChangeTicketChangesExistsAsync(long id) => db.TicketChanges.AnyAsync(c => c.TicketId == id && c.Status == "requested");
-    public Task<int> RequestChangeCountAsync(long targetId) => Occupied(targetId).CountAsync();
+    public async Task<int> RequestChangeCountAsync(long targetId) =>
+        await Occupied(targetId).AnyAsync(t=>t.Order.OrderCode.StartsWith(TKSC.Domain.Payments.WholeCourtBooking.OrderPrefix)) ? int.MaxValue : await Occupied(targetId).CountAsync();
     public void AddTicketChanges(TicketChange value) => db.TicketChanges.Add(value);
     public Task<int> SaveAsync() => db.SaveChangesAsync();
     public Task<TicketChange?> CancelChangeTicketChangesAsync(long id) => db.TicketChanges.AsNoTracking().SingleOrDefaultAsync(c => c.Id == id);
@@ -88,7 +88,7 @@ public sealed partial class TicketAftercareRepository(Sep490Context db, TimeProv
     ).ToListAsync();
     public Task<TicketChange?> CompleteChangeTicketChangesAsync(long id) => db.TicketChanges.AsNoTracking().SingleOrDefaultAsync(c => c.Id == id);
     public Task<TicketChange> GetTrackedChangeForSettlementAsync(long id) => db.TicketChanges.SingleAsync(c => c.Id == id);
-    public Task<int> CompleteChangeCountAsync(Session target) => Occupied(target.Id).CountAsync();
+    public Task<int> CompleteChangeCountAsync(Session target) => RequestChangeCountAsync(target.Id);
     public Task<bool> CompleteChangeBankTransactionsExistsAsync(string? bankReference) => db.BankTransactions.AnyAsync(b => b.ExternalId == "staff:" + bankReference || b.ExternalId == "payos:" + bankReference || b.ExternalId == bankReference || b.ReferenceCode == bankReference);
     public Task<bool> CompleteChangePaymentsExistsAsync(string? bankReference) => db.Payments.AnyAsync(p => p.ReferenceCode == bankReference);
     public void AddSocialBookingOrders(SocialBookingOrder value) => db.SocialBookingOrders.Add(value);

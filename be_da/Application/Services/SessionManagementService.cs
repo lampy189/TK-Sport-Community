@@ -15,11 +15,10 @@ public sealed class SessionManagementService(ISessionManagementRepository reposi
             return Task.FromResult(OperationResult.Invalid(new { code = "INVALID_SESSION", message = "Chọn đủ cơ sở, môn, sân và khung giờ." }));
         if (request.SessionDate < DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7)))
             return Task.FromResult(OperationResult.Invalid(new { code = "SESSION_IN_PAST", message = "Không thể tạo hoặc sửa buổi đã qua." }));
-        if (request.Capacity is < 1 or > 8 || request.PriceVnd < 0 || request.Band?.Length > 100)
-            return Task.FromResult(OperationResult.Invalid(new { code = "INVALID_SESSION", message = "Sức chứa, giá hoặc điều kiện trình độ không hợp lệ." }));
+        if (request.Capacity is < 1 or > 8 || request.PriceVnd < 0)
+            return Task.FromResult(OperationResult.Invalid(new { code = "INVALID_SESSION", message = "Sức chứa hoặc giá không hợp lệ." }));
 
-        var normalized = request with { Band = string.IsNullOrWhiteSpace(request.Band) ? null : request.Band.Trim() };
-        return repository.SaveAsync(venueId, actorId, sessionId, normalized, ct);
+        return repository.SaveAsync(venueId, actorId, sessionId, request with { Band = null }, ct);
     }
 
     public Task<OperationResult> SetAssignmentsAsync(long venueId, long actorId, long sessionId, SessionAssignmentsRequest request, CancellationToken ct)

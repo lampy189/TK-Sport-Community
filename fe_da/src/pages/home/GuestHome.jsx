@@ -7,7 +7,9 @@ import {
   Clock,
   MapPin,
 } from "lucide-react";
+import { OngoingSessions } from "../late-entry/LateEntrySales";
 import { api } from "../../api";
+import { sessionAverageSkill } from "../../config/skillScale";
 
 const imageRoot = "/images/community/";
 
@@ -135,7 +137,7 @@ function FeaturedSessions({ onBrowse, onSelectSession, preview }) {
                 </li>
               </ul>
               <span className="guest-session-band">
-                {session.band ? `Trình độ ${session.band}` : "Mọi trình độ"}
+                {sessionAverageSkill(session.averageSkillScore)}
               </span>
               <div className="guest-session-bottom">
                 <p>
@@ -166,6 +168,8 @@ export default function GuestHome({
   onBrowse,
   onSelectSession,
   onLogin,
+  onMoreOngoing,
+  onSelectOngoing,
   preview = false,
 }) {
   return (
@@ -271,6 +275,8 @@ export default function GuestHome({
           </button>
         </div>
       </section>
+
+      {!preview && onMoreOngoing && <OngoingSessions className="guest-container" onMore={onMoreOngoing} onSelectSession={onSelectOngoing} />}
 
       <FeaturedSessions
         onBrowse={onBrowse}

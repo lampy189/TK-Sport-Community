@@ -337,7 +337,7 @@ export default function AssessmentPage({ dirtyRef } = {}) {
           </div>
         ) : (
           <AssignedSessionsTimetable
-            sessions={sessions.map(session => ({ ...session, sessionId: session.id, sportName: session.name, courtName: session.court }))}
+            sessions={sessions.map(session => ({ ...session, sessionId: session.id, sportName: session.name, courtName: session.court, assignmentLabel: session.assessmentRequestCount + " yêu cầu chấm trình" }))}
             weekDate={weekDate}
             onWeekDateChange={setWeekDate}
             onSelect={selectSession}
@@ -350,13 +350,13 @@ export default function AssessmentPage({ dirtyRef } = {}) {
         {scoringExpired && <p role="status">Đã hết hạn chấm điểm 72 giờ sau khi buổi chơi kết thúc.</p>}
         {sessionId && !busy && players.length === 0 && (
           <p>
-            Chưa có người chơi đủ điều kiện: vé đã thanh toán và đã điểm danh.
+            Chưa có người đăng ký chấm trình đã thanh toán và điểm danh.
           </p>
         )}
         {players.length > 0 && (
           <section className="assessment-roster" aria-labelledby="assessment-roster-title">
             <header className="assessment-roster-heading">
-              <h3 id="assessment-roster-title">Người chơi đã điểm danh</h3>
+              <h3 id="assessment-roster-title">Người đăng ký chấm trình đã điểm danh</h3>
               <span>{players.length} người</span>
             </header>
             <ul className="assessment-roster-list">

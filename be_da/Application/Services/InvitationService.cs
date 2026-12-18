@@ -13,10 +13,13 @@ public sealed class InvitationService(IInvitationRepository repository, ISession
         request.FriendPlayerId <= 0 || request.PaymentChoice is not ("separate" or "inviter")
             ? Task.FromResult(OperationResult.Invalid(new { code = "invalid_invitation", message = "Người thanh toán phải là người mời hoặc người nhận." }))
             : repository.SendAsync(userId, sessionId, request, ct);
-    public async Task<OperationResult> ReplyAsync(long userId, long id, bool accept, CancellationToken ct)
+    public Task<OperationResult> ReplyAsync(long userId, long id, bool accept, CancellationToken ct)
+        => ReplyAsync(userId, id, accept, false, ct);
+
+    public async Task<OperationResult> ReplyAsync(long userId, long id, bool accept, bool requestAssessment, CancellationToken ct)
     {
         if (!accept) return await repository.DeclineAsync(userId, id, ct);
-        var result = await sessions.AcceptInvitationAsync(userId, id, ct);
+        var result = await sessions.AcceptInvitationAsync(userId, id, requestAssessment, ct);
         return result.Success ? OperationResult.Success(result) : OperationResult.Conflict(new { code = result.ErrorCode, message = result.Message });
     }
 }

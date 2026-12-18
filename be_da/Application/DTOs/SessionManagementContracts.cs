@@ -34,7 +34,7 @@ public sealed record SaveManagedSessionRequest(
     [Range(1, long.MaxValue)] long CourtId,
     [Range(1, long.MaxValue)] long TimeSlotId,
     DateOnly SessionDate,
-    [StringLength(100)] string? Band,
+    string? Band,
     [Range(1, 8)] short Capacity,
     [Range(0, int.MaxValue)] int PriceVnd);
 

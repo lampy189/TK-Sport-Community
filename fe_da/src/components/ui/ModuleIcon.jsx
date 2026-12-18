@@ -18,7 +18,9 @@ import {
 
 const icons = {
   "Trang chủ": House,
-  "Lịch social": CalendarDays,
+  "Đặt sân": CalendarDays,
+  "Xé vé": Ticket,
+  "Vé giờ lẻ": Ticket,
   "Thanh toán": CreditCard,
   "Vé của tôi": Ticket,
   "Hồ sơ kỹ năng": UserRound,

@@ -14,20 +14,6 @@ export function skillTitle(code, fallback = "Chưa xếp hạng") {
   return skillLevel(code)?.title ?? fallback;
 }
 
-export function bookingSkillLevel(code) {
-  const value = String(code ?? "").trim();
-  if (/^(?:[1-9]|10)$/.test(value)) return skillLevels[Math.floor((Number(value) - 1) / 2)];
-  return skillLevel(value);
-}
-
-export function bookingSkillRange(code, fallback = "Mọi trình độ") {
-  const level = bookingSkillLevel(code);
-  if (!level) return fallback;
-  const index = skillLevels.indexOf(level);
-  const allowed = skillLevels.slice(Math.max(0, index - 1), index + 2);
-  return `${level.title} · Nhận ${allowed.map(item => item.title).join(", ")}`;
-}
-
 export function skillRange(code, fallback = "Mọi trình độ") {
   const level = skillLevel(code);
   return level ? `${level.title} · ${level.range} điểm` : fallback;
@@ -46,4 +32,9 @@ export function skillBandFromScore(score) {
 export function formatSkillScore(score) {
   const value = skillScore(score);
   return value == null ? "—" : `${value}/10`;
+}
+
+export function sessionAverageSkill(score) {
+  if (score == null) return "Chưa có điểm trung bình";
+  return 'Trình độ trung bình: ' + skillTitle(skillBandFromScore(score)) + ' (' + formatSkillScore(score) + ')';
 }

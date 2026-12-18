@@ -21,7 +21,7 @@ public sealed class SkillAssessmentService(ISkillAssessmentRepository repository
     {
         var session = await AssignedSessionAsync(sessionId, actorId, ct);
         // Only expose context for an eligible attendee of the referee's assigned session.
-        var attendee = (await GetAttendeesAsync(sessionId, actorId, ct)).SingleOrDefault(p => p.PlayerId == playerId) ?? throw Error(403, "Chỉ xem hồ sơ người chơi đã điểm danh trong buổi được phân công.");
+        var attendee = (await GetAttendeesAsync(sessionId, actorId, ct)).SingleOrDefault(p => p.PlayerId == playerId) ?? throw Error(403, "Chỉ xem hồ sơ người chơi đã đăng ký chấm trình và đã điểm danh.");
         var venueId = await repository.PlayerContextCourtsAsync(ct, session);
         var profile = await repository.PlayerContextPlayerSportProfilesAsync(playerId, ct, session);
         var participation = await repository.PlayerContextTicketsListAsync(sessionId, playerId, ct, session, venueId);
@@ -104,7 +104,7 @@ public sealed class SkillAssessmentService(ISkillAssessmentRepository repository
         if (profile.Player.UserId == actorId)
             throw Error(403, "Không được tự chấm điểm hồ sơ của mình.");
         if (!await repository.CheckAttendanceTicketsExistsAsync(sessionId, profile, ct))
-            throw Error(409, "Chỉ mở phiếu cho người chơi có vé đã thanh toán và đã điểm danh.");
+            throw Error(409, "Chỉ chấm trình cho người đã đăng ký chấm, thanh toán và điểm danh.");
     }
 
     private async Task<Assessment> LoadAsync(long id, long actorId, CancellationToken ct)

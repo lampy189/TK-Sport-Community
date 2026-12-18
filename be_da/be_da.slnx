@@ -1,4 +1,8 @@
 <Solution>
-  <Project Path="../tests/TKSC.Api.Tests/TKSC.Api.Tests.csproj" />
   <Project Path="be_da.csproj" />
+  <Project Path="../fe_da/fe_da.esproj">
+    <Build />
+    <Deploy />
+  </Project>
+  <Project Path="../tests/TKSC.Api.Tests/TKSC.Api.Tests.csproj" />
 </Solution>

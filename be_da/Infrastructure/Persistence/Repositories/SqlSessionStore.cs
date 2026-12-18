@@ -1,4 +1,3 @@
-using TKSC.Domain.Assessments;
 using be_da.Application.DTOs;
 using System.Data;
 using TKSC.Domain.Payments;
@@ -7,7 +6,7 @@ using be_da.Application.Interfaces.Repositories;
 using be_da.Domain.Entities;
 
 namespace be_da.Infrastructure.Persistence.Repositories;
-public sealed class SqlSessionStore(string connectionString, be_da.Application.Interfaces.External.IDataAccessContext? dataScope = null) : ISessionStore
+public sealed partial class SqlSessionStore(string connectionString, be_da.Application.Interfaces.External.IDataAccessContext? dataScope = null) : ISessionStore
 {
     public async Task<IReadOnlyList<TimeSlotSummary>> GetTimeSlotsAsync(CancellationToken cancellationToken)
     {
@@ -59,21 +58,21 @@ public sealed class SqlSessionStore(string connectionString, be_da.Application.I
     {
         await using var connection = new SqlConnection(connectionString);
         await be_da.Infrastructure.Persistence.SportCenterConnection.OpenAsync(connection, cancellationToken, dataScope);
-        const string sql = """
+        var sql = $"""
             SELECT 
                 s.id, s.sport_id, sp.code AS sport_code, sp.name AS sport_name,
                 s.court_id, c.name AS court_name, v.name AS venue_name,
                 s.time_slot_id, ts.start_time, ts.end_time, ts.label AS time_label,
                 s.session_date, s.band, s.capacity, dbo.OwnerEffectivePrice('session',s.id,s.price_vnd,SYSDATETIMEOFFSET()), s.status, s.created_by,
                 ISNULL(occ.occupied_count, 0) AS occupied_places,
-                v.id AS venue_id, v.address AS venue_address
+                v.id AS venue_id, v.address AS venue_address, skill.average_score, mine.current_score
             FROM dbo.sessions s
             JOIN dbo.sports sp ON sp.id = s.sport_id
             JOIN dbo.courts c ON c.id = s.court_id
             JOIN dbo.venues v ON v.id = c.venue_id
             JOIN dbo.time_slots ts ON ts.id = s.time_slot_id
             OUTER APPLY (
-                SELECT COUNT(*) AS occupied_count
+                SELECT CASE WHEN MAX(CASE WHEN o.order_code LIKE 'SBO-COURT-%' THEN 1 ELSE 0 END)=1 THEN s.capacity ELSE COUNT(*) END AS occupied_count
                 FROM dbo.tickets t
                 LEFT JOIN dbo.social_booking_orders o ON o.id = t.order_id
                 WHERE t.session_id = s.id
@@ -82,6 +81,12 @@ public sealed class SqlSessionStore(string connectionString, be_da.Application.I
                       OR (LOWER(t.status) IN ('pending', 'reserved') AND o.expires_at > SYSUTCDATETIME())
                   )
             ) occ
+            {WorkflowSql.AverageSessionSkill}
+            OUTER APPLY (
+                SELECT psp.current_score FROM dbo.player_sport_profiles psp
+                JOIN dbo.players p ON p.id=psp.player_id
+                WHERE p.user_id=@viewer AND psp.sport_id=s.sport_id
+            ) mine
             WHERE s.status IN ('Open','Published') AND (@status IS NULL OR s.status = @status)
               AND c.is_active=1 AND v.is_active=1
               AND (@sportId IS NULL OR s.sport_id = @sportId)
@@ -101,6 +106,7 @@ public sealed class SqlSessionStore(string connectionString, be_da.Application.I
             """;
         await using var command = new SqlCommand(sql, connection);
         CenterAccess.Bind(command, dataScope, browsing: true);
+        command.Parameters.Add("@viewer", SqlDbType.BigInt).Value = (object?)currentUserId ?? DBNull.Value;
         command.Parameters.Add("@status", SqlDbType.VarChar, 100).Value = (object? )filter.Status ?? DBNull.Value;
         command.Parameters.Add("@sportId", SqlDbType.BigInt).Value = (object? )filter.SportId ?? DBNull.Value;
         command.Parameters.Add("@sport", SqlDbType.NVarChar, 100).Value = (object? )filter.Sport ?? DBNull.Value;
@@ -120,42 +126,28 @@ public sealed class SqlSessionStore(string connectionString, be_da.Application.I
             }
         }
 
-        if (!currentUserId.HasValue || rawSessions.Count == 0)
-        {
-            return rawSessions;
-        }
-
-        // Evaluate user's eligibility suggestion
-        var(profiles, exceptions) = await LoadPlayerProfilesAndExceptionsAsync(connection, currentUserId.Value, cancellationToken);
-        var result = new List<SessionSummary>(rawSessions.Count);
-        foreach (var session in rawSessions)
-        {
-            var(eligible, reason) = CheckEligibility(session, profiles, exceptions);
-            result.Add(session with { IsEligibleSuggestion = eligible, IneligibilityReason = reason });
-        }
-
-        return result;
+        return rawSessions;
     }
 
     public async Task<SessionDetails?> GetSessionByIdAsync(long id, long? currentUserId, CancellationToken cancellationToken)
     {
         await using var connection = new SqlConnection(connectionString);
         await be_da.Infrastructure.Persistence.SportCenterConnection.OpenAsync(connection, cancellationToken, dataScope);
-        const string sessionSql = """
+        var sessionSql = $"""
             SELECT 
                 s.id, s.sport_id, sp.code AS sport_code, sp.name AS sport_name,
                 s.court_id, c.name AS court_name, v.name AS venue_name,
                 s.time_slot_id, ts.start_time, ts.end_time, ts.label AS time_label,
                 s.session_date, s.band, s.capacity, dbo.OwnerEffectivePrice('session',s.id,s.price_vnd,SYSDATETIMEOFFSET()), s.status, s.created_by,
                 ISNULL(occ.occupied_count, 0) AS occupied_places,
-                v.id AS venue_id, v.address AS venue_address
+                v.id AS venue_id, v.address AS venue_address, skill.average_score, mine.current_score
             FROM dbo.sessions s
             JOIN dbo.sports sp ON sp.id = s.sport_id
             JOIN dbo.courts c ON c.id = s.court_id
             JOIN dbo.venues v ON v.id = c.venue_id
             JOIN dbo.time_slots ts ON ts.id = s.time_slot_id
             OUTER APPLY (
-                SELECT COUNT(*) AS occupied_count
+                SELECT CASE WHEN MAX(CASE WHEN o.order_code LIKE 'SBO-COURT-%' THEN 1 ELSE 0 END)=1 THEN s.capacity ELSE COUNT(*) END AS occupied_count
                 FROM dbo.tickets t
                 LEFT JOIN dbo.social_booking_orders o ON o.id = t.order_id
                 WHERE t.session_id = s.id
@@ -164,12 +156,19 @@ public sealed class SqlSessionStore(string connectionString, be_da.Application.I
                       OR (LOWER(t.status) IN ('pending','reserved') AND o.expires_at > SYSUTCDATETIME())
                   )
             ) occ
+            {WorkflowSql.AverageSessionSkill}
+            OUTER APPLY (
+                SELECT psp.current_score FROM dbo.player_sport_profiles psp
+                JOIN dbo.players p ON p.id=psp.player_id
+                WHERE p.user_id=@viewer AND psp.sport_id=s.sport_id
+            ) mine
             WHERE s.id = @id AND (@accessVenue IS NULL OR c.venue_id=@accessVenue);
             """;
         SessionSummary? summary = null;
         await using (var command = new SqlCommand(sessionSql, connection))
         {
             CenterAccess.Bind(command, dataScope, browsing: true);
+            command.Parameters.Add("@viewer", SqlDbType.BigInt).Value = (object?)currentUserId ?? DBNull.Value;
             command.Parameters.Add("@id", SqlDbType.BigInt).Value = id;
             await using var reader = await command.ExecuteReaderAsync(cancellationToken);
             if (await reader.ReadAsync(cancellationToken))
@@ -190,7 +189,8 @@ public sealed class SqlSessionStore(string connectionString, be_da.Application.I
                 psp.current_band,
                 t.status AS ticket_status,
                 psp.current_score,
-                t.ticket_code
+                t.ticket_code,
+                u.email
             FROM dbo.tickets t
             JOIN dbo.players p ON p.id = t.player_id
             JOIN dbo.users u ON u.id = p.user_id
@@ -215,22 +215,12 @@ public sealed class SqlSessionStore(string connectionString, be_da.Application.I
                 short? rawScore = reader.IsDBNull(6) ? null : reader.GetInt16(6);
                 var ticketCode = reader.IsDBNull(7) ? null : reader.GetString(7);
                 var isGuest = GroupTicketCode.IsGuest(ticketCode);
-                participants.Add(new SessionParticipant(TicketId: reader.GetInt64(0), PlayerId: isGuest ? 0 : reader.GetInt64(1),
-                    FullName: isGuest ? "Khách đi cùng" : reader.GetString(2),
-                    AvatarUrl: isGuest || reader.IsDBNull(3) ? null : reader.GetString(3),
+                var walkIn = !reader.IsDBNull(8) && reader.GetString(8).EndsWith("@counter.invalid", StringComparison.OrdinalIgnoreCase);
+                participants.Add(new SessionParticipant(TicketId: reader.GetInt64(0), PlayerId: isGuest || walkIn ? 0 : reader.GetInt64(1),
+                    FullName: isGuest ? "Khách đi cùng" : walkIn ? "Khách tại quầy" : reader.GetString(2),
+                    AvatarUrl: isGuest || walkIn || reader.IsDBNull(3) ? null : reader.GetString(3),
                     CurrentBand: isGuest ? null : NormalizeBand(rawBand, rawScore), TicketStatus: reader.GetString(5)));
             }
-        }
-
-        if (currentUserId.HasValue)
-        {
-            var(profiles, exceptions) = await LoadPlayerProfilesAndExceptionsAsync(connection, currentUserId.Value, cancellationToken);
-            var(eligible, reason) = CheckEligibility(summary, profiles, exceptions);
-            summary = summary with
-            {
-                IsEligibleSuggestion = eligible,
-                IneligibilityReason = reason
-            };
         }
 
         return new SessionDetails(summary, participants);
@@ -239,29 +229,93 @@ public sealed class SqlSessionStore(string connectionString, be_da.Application.I
     public Task<RegisterSessionResult> RegisterSessionAsync(long userId, long sessionId, CancellationToken cancellationToken) => RegisterCoreAsync(userId, sessionId, null, cancellationToken);
     public Task<RegisterSessionResult> RegisterSessionAsync(long userId, long sessionId, int quantity, CancellationToken ct) =>
         RegisterCoreAsync(userId, sessionId, null, ct, quantity: quantity);
+    public Task<RegisterSessionResult> RegisterWholeCourtAsync(long userId, long sessionId, CancellationToken ct) =>
+        RegisterCoreAsync(userId, sessionId, null, ct, wholeCourt: true);
+
+    public Task<RegisterSessionResult> RegisterSessionAsync(long userId, long sessionId, int quantity, bool requestAssessment, CancellationToken ct)
+        => RegisterCoreAsync(userId, sessionId, null, ct, quantity: quantity, requestAssessment: requestAssessment);
+
+    public Task<RegisterSessionResult> RegisterLateEntryAsync(long userId, long sessionId, long expectedRevision, int quantity, bool requestAssessment, CancellationToken ct)
+        => RegisterCoreAsync(userId, sessionId, expectedRevision, ct, quantity: quantity, requestAssessment: requestAssessment);
 
     public Task<RegisterSessionResult> RegisterZaloAsync(long userId, ZaloBookingConfirmation confirmation, CancellationToken ct)
         => RegisterCoreAsync(userId, confirmation.Quote.Id, null, ct, zalo: confirmation);
     public Task<RegisterSessionResult> RegisterLateEntryAsync(long userId, long sessionId, long expectedRevision, CancellationToken cancellationToken) => RegisterCoreAsync(userId, sessionId, expectedRevision, cancellationToken);
     public Task<RegisterSessionResult> RegisterLateEntryAsync(long userId, long sessionId, long expectedRevision, int quantity, CancellationToken ct) =>
         RegisterCoreAsync(userId, sessionId, expectedRevision, ct, quantity: quantity);
-    public async Task<RegisterSessionResult> AcceptInvitationAsync(long userId, long invitationId, CancellationToken ct)
+    public Task<RegisterSessionResult> AcceptInvitationAsync(long userId, long invitationId, CancellationToken ct)
+        => AcceptInvitationAsync(userId, invitationId, false, ct);
+
+    public async Task<RegisterSessionResult> AcceptInvitationAsync(long userId, long invitationId, bool requestAssessment, CancellationToken ct)
     {
         await using var c = new SqlConnection(connectionString);
         await be_da.Infrastructure.Persistence.SportCenterConnection.OpenAsync(c,ct,dataScope);
         await WorkflowSql.RequireInvitations(c,null,ct);
         var session = await WorkflowSql.Scalar(c,null,"SELECT i.session_id FROM dbo.invitations i JOIN dbo.players p ON p.id=i.invitee_id WHERE i.id=@id AND p.user_id=@user",ct,("@id",invitationId),("@user",userId));
-        return session==0 ? new(false,"INVITATION_NOT_FOUND","Không tìm thấy lời mời.") : await RegisterCoreAsync(userId,session,null,ct,invitationId);
+        return session==0 ? new(false,"INVITATION_NOT_FOUND","Không tìm thấy lời mời.") : await RegisterCoreAsync(userId,session,null,ct,invitationId,requestAssessment: requestAssessment);
     }
-    private async Task<RegisterSessionResult> RegisterCoreAsync(long userId, long sessionId, long? lateRevision, CancellationToken cancellationToken, long? invitationId = null, ZaloBookingConfirmation? zalo = null, int quantity = 1)
+    private async Task<RegisterSessionResult> RegisterCoreAsync(long userId, long sessionId, long? lateRevision, CancellationToken cancellationToken, long? invitationId = null, ZaloBookingConfirmation? zalo = null, int quantity = 1, bool requestAssessment = false, CounterSessionRequest? counter = null, bool wholeCourt = false)
     {
-        if (quantity is < 1 or > 8)
-            return new(false, "INVALID_QUANTITY", "Số vé phải từ 1 đến 8.");
         await using var connection = new SqlConnection(connectionString);
         await be_da.Infrastructure.Persistence.SportCenterConnection.OpenAsync(connection, cancellationToken, dataScope);
         await using var transaction = (SqlTransaction)await connection.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         try
         {
+            var result = await RegisterInTransactionAsync(connection, transaction, userId, sessionId, lateRevision, cancellationToken, invitationId, zalo, quantity, wholeCourt, requestAssessment: requestAssessment, counter: counter);
+            if (result.Success) await transaction.CommitAsync(cancellationToken);
+            return result;
+        }
+        catch (SqlException ex) when (ex.Number is 2601 or 2627 or 1205)
+        {
+            return new(false, "CONCURRENCY_CONFLICT", "Slot vừa thay đổi. Vui lòng tải lại và thử lại.");
+        }
+    }
+
+    public async Task<RegisterSessionResult> RegisterCourtSlotsAsync(long userId, IReadOnlyList<long> sessionIds, bool needsReferee, CancellationToken ct)
+    {
+        if (sessionIds.Count == 0 || sessionIds.Count > 12 || sessionIds.Any(id => id <= 0) || sessionIds.Distinct().Count() != sessionIds.Count)
+            return new(false, "INVALID_SLOTS", "Chọn từ 1 đến 12 slot liên tiếp của cùng một sân.");
+        await using var connection = new SqlConnection(connectionString);
+        await be_da.Infrastructure.Persistence.SportCenterConnection.OpenAsync(connection, ct, dataScope);
+        await using var transaction = (SqlTransaction)await connection.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+        try
+        {
+            var slots = new List<WholeCourtSlot>();
+            foreach (var id in sessionIds.Order())
+            {
+                await using var cmd = WorkflowSql.Command(connection, transaction, """
+                    SELECT s.court_id,s.sport_id,s.session_date,ts.start_time,ts.end_time
+                    FROM dbo.sessions s WITH(UPDLOCK,HOLDLOCK) JOIN dbo.time_slots ts ON ts.id=s.time_slot_id
+                    JOIN dbo.courts c ON c.id=s.court_id
+                    WHERE s.id=@id AND (@center IS NULL OR c.venue_id=@center)
+                    """, ("@id", id), ("@center", (object?)CenterAccess.BrowsingVenue(dataScope) ?? DBNull.Value));
+                await using var row = await cmd.ExecuteReaderAsync(ct);
+                if (!await row.ReadAsync(ct)) return new(false, "SESSION_NOT_FOUND", "Không tìm thấy slot tại cơ sở đang chọn.");
+                slots.Add(new(id, row.GetInt64(0), row.GetInt64(1), DateOnly.FromDateTime(row.GetDateTime(2)), row.GetTimeSpan(3), row.GetTimeSpan(4)));
+            }
+            if (!WholeCourtBooking.AreConsecutive(slots))
+                return new(false, "NON_CONSECUTIVE_SLOTS", "Các slot phải cùng sân, cùng ngày, cùng môn và nối tiếp nhau.");
+            RegisterSessionResult? result = null;
+            foreach (var slot in slots.OrderBy(s => s.Start))
+            {
+                result = await RegisterInTransactionAsync(connection, transaction, userId, slot.Id, null, ct,
+                    wholeCourt: true, needsReferee: needsReferee, previousOrder: result);
+                if (!result.Success) return result;
+            }
+            await transaction.CommitAsync(ct);
+            return result!;
+        }
+        catch (SqlException ex) when (ex.Number is 2601 or 2627 or 1205)
+        {
+            return new(false, "CONCURRENCY_CONFLICT", "Slot vừa có người đặt. Vui lòng tải lại và chọn lại.");
+        }
+    }
+
+    private async Task<RegisterSessionResult> RegisterInTransactionAsync(SqlConnection connection, SqlTransaction transaction,
+        long userId, long sessionId, long? lateRevision, CancellationToken cancellationToken, long? invitationId = null,
+        ZaloBookingConfirmation? zalo = null, int quantity = 1, bool wholeCourt = false, bool needsReferee = false, RegisterSessionResult? previousOrder = null, bool requestAssessment = false, CounterSessionRequest? counter = null)
+    {
+        if (quantity is < 1 or > 8) return new(false, "INVALID_QUANTITY", "Số vé phải từ 1 đến 8.");
             if (zalo is not null)
             {
                 await using var identity = new SqlCommand("SELECT COUNT(*) FROM dbo.zalo_customers WITH(UPDLOCK,HOLDLOCK) WHERE id=@customer AND user_id=@user", connection, transaction);
@@ -287,7 +341,6 @@ public sealed class SqlSessionStore(string connectionString, be_da.Application.I
                     AND (@selectedCenter IS NULL OR c.venue_id=@selectedCenter);
                 """;
             long sportId;
-            string? sessionBand;
             short capacity;
             int priceVnd;
             long? priceVersionId;
@@ -304,13 +357,9 @@ public sealed class SqlSessionStore(string connectionString, be_da.Application.I
                 sessionCmd.Parameters.Add("@selectedCenter", SqlDbType.BigInt).Value = (object? )CenterAccess.BrowsingVenue(dataScope) ?? DBNull.Value;
                 await using var reader = await sessionCmd.ExecuteReaderAsync(cancellationToken);
                 if (!await reader.ReadAsync(cancellationToken))
-                {
-                    await transaction.RollbackAsync(cancellationToken);
                     return new RegisterSessionResult(false, "SESSION_NOT_FOUND", "Buổi chơi không tồn tại.");
-                }
 
                 sportId = reader.GetInt64(1);
-                sessionBand = reader.IsDBNull(2) ? null : reader.GetString(2);
                 capacity = reader.GetInt16(3);
                 priceVnd = reader.GetInt32(4);
                 sessionStatus = reader.GetString(5);
@@ -320,8 +369,23 @@ public sealed class SqlSessionStore(string connectionString, be_da.Application.I
                 priceVersionId=reader.IsDBNull(9)?null:reader.GetInt64(9);
                 if(zalo is not null && (zalo.Quote.PriceVnd!=priceVnd || zalo.Quote.SportId!=sportId
                     || zalo.Quote.SessionDate!=sessionDate || zalo.Quote.StartTime!=startTime || zalo.Quote.EndTime!=endTime
-                    || zalo.Quote.Band!=sessionBand || zalo.Quote.CourtId!=reader.GetInt64(10) || zalo.Quote.VenueId!=reader.GetInt64(11)))
+                    || zalo.Quote.CourtId!=reader.GetInt64(10) || zalo.Quote.VenueId!=reader.GetInt64(11)))
                     return new(false,"QUOTE_CHANGED","Giá hoặc lịch vừa thay đổi. Vui lòng chọn lại vé để xác nhận thông tin mới.");
+            }
+
+            var staffId = counter is null ? (long?)null : userId;
+            var counterCode = counter is null ? null : $"SBO-POS-{staffId}-{counter.RequestId:N}";
+            if (counter is not null)
+            {
+                var previous = await FindCounterSaleAsync(connection, transaction, sessionId, counterCode!, cancellationToken);
+                if (previous is not null)
+                    return previous;
+                if (checked(priceVnd * quantity) != counter.ReceivedAmount)
+                    return new(false, "COUNTER_PRICE_CHANGED", "Số tiền nhận phải đúng tổng tiền vé hiện tại.");
+
+                userId = await ResolveCounterPlayerAsync(connection, transaction, counter, cancellationToken);
+                if (userId == 0)
+                    return new(false, "PLAYER_NOT_FOUND", "Không tìm thấy tài khoản người chơi đang hoạt động theo email.");
             }
 
             // Find player ID for user
@@ -332,7 +396,6 @@ public sealed class SqlSessionStore(string connectionString, be_da.Application.I
                 var res = await playerCmd.ExecuteScalarAsync(cancellationToken);
                 if (res == null)
                 {
-                    await transaction.RollbackAsync(cancellationToken);
                     return new RegisterSessionResult(false, "REGISTRATION_INELIGIBLE", "Tài khoản người chơi không hoạt động.");
                 }
 
@@ -364,7 +427,6 @@ public sealed class SqlSessionStore(string connectionString, be_da.Application.I
 
             if (!string.Equals(sessionStatus, "Open", StringComparison.OrdinalIgnoreCase) && !string.Equals(sessionStatus, "Published", StringComparison.OrdinalIgnoreCase) && !(lateRevision.HasValue && string.Equals(sessionStatus, "ongoing", StringComparison.OrdinalIgnoreCase)))
             {
-                await transaction.RollbackAsync(cancellationToken);
                 return new RegisterSessionResult(false, "SESSION_NOT_OPEN", "Buổi chơi chưa mở hoặc đã kết thúc đăng ký.");
             }
 
@@ -372,10 +434,9 @@ public sealed class SqlSessionStore(string connectionString, be_da.Application.I
             var sessionStartVn = sessionDate.ToDateTime(TimeOnly.FromTimeSpan(startTime));
             var now = DateTimeOffset.UtcNow;
             var endsAt = TKSC.Domain.Payments.LateEntryRules.End(sessionDate, TimeOnly.FromTimeSpan(endTime));
-            if(!lateRevision.HasValue)
+            if(!lateRevision.HasValue && !wholeCourt)
             {
                 var reason=await WorkflowSql.Eligibility(connection,transaction,sessionId,playerId,cancellationToken);
-                if (reason == SessionSkillRange.BookingMessage) return new(false, "SKILL_INELIGIBLE", reason);
                 if(reason is not null) return new(false,reason.Contains("giữ chỗ",StringComparison.Ordinal)?"ALREADY_REGISTERED":reason.Contains("đủ người",StringComparison.Ordinal)?"SESSION_FULL":"REGISTRATION_INELIGIBLE",reason);
             }
             if(await WorkflowSql.Scalar(connection,transaction,"SELECT COUNT(*) FROM dbo.users u JOIN dbo.roles r ON r.id=u.role_id WHERE u.id=@payer AND u.deleted_at IS NULL AND LOWER(u.status)='active' AND r.code='Player'",cancellationToken,("@payer",payerId))!=1)
@@ -402,9 +463,6 @@ public sealed class SqlSessionStore(string connectionString, be_da.Application.I
                     if (await previous.ReadAsync(cancellationToken))
                         return new(true, null, "Tiếp tục thanh toán chỗ đang giữ.", null, previous.GetInt64(0), previous.GetString(1), previous.GetInt64(2), previous.GetString(3), previous.GetInt32(4), previous.GetFieldValue<DateTimeOffset>(5));
                 }
-
-                if (await WorkflowSql.IsSkillBlocked(connection, transaction, sessionId, playerId, cancellationToken))
-                    return new(false, "SKILL_INELIGIBLE", SessionSkillRange.BookingMessage);
 
                 if (await WorkflowSql.Scalar(connection, transaction,
                     "SELECT COUNT(*) FROM dbo.late_entry_offers WHERE session_id=@session AND is_open=0",
@@ -442,7 +500,6 @@ public sealed class SqlSessionStore(string connectionString, be_da.Application.I
 
             if (!lateRevision.HasValue && sessionStartVn <= nowVn)
             {
-                await transaction.RollbackAsync(cancellationToken);
                 return new RegisterSessionResult(false, "SESSION_PAST_START", "Buổi chơi đã qua thời điểm bắt đầu và đã khóa đăng ký.");
             }
 
@@ -486,7 +543,6 @@ public sealed class SqlSessionStore(string connectionString, be_da.Application.I
                 checkCmd.Parameters.Add("@playerId", SqlDbType.BigInt).Value = playerId;
                 if (Convert.ToInt32(await checkCmd.ExecuteScalarAsync(cancellationToken)) > 0)
                 {
-                    await transaction.RollbackAsync(cancellationToken);
                     return new RegisterSessionResult(false, "ALREADY_REGISTERED", "Bạn đã có vé hoặc đang giữ chỗ cho buổi chơi này.");
                 }
             }
@@ -494,7 +550,7 @@ public sealed class SqlSessionStore(string connectionString, be_da.Application.I
             // Bước B: Check Available Slots
             int occupiedCount;
             await using (var occCmd = new SqlCommand("""
-                SELECT COUNT(*)
+                SELECT CASE WHEN MAX(CASE WHEN o.order_code LIKE 'SBO-COURT-%' THEN 1 ELSE 0 END)=1 THEN @capacity ELSE COUNT(*) END
                 FROM dbo.tickets t WITH (UPDLOCK, HOLDLOCK)
                 LEFT JOIN dbo.social_booking_orders o WITH (UPDLOCK, HOLDLOCK) ON o.id = t.order_id
                 WHERE t.session_id = @sessionId
@@ -505,25 +561,45 @@ public sealed class SqlSessionStore(string connectionString, be_da.Application.I
                 """, connection, transaction))
             {
                 occCmd.Parameters.Add("@sessionId", SqlDbType.BigInt).Value = sessionId;
+                occCmd.Parameters.Add("@capacity", SqlDbType.Int).Value = capacity;
                 occupiedCount = Convert.ToInt32(await occCmd.ExecuteScalarAsync(cancellationToken));
             }
 
+            if (wholeCourt)
+            {
+                if (priceVnd <= 0) return new(false, "PRICE_UNAVAILABLE", "Slot chưa có giá thuê hợp lệ.");
+                if (!WholeCourtBooking.CanReserve(capacity, occupiedCount))
+                {
+                    return new(false, "WHOLE_COURT_UNAVAILABLE", "Chỉ bao sân khi buổi chơi chưa có người mua vé hoặc giữ chỗ.");
+                }
+                // Never accept a client-supplied quantity for an exclusive booking.
+                quantity = capacity;
+            }
             if (quantity > Math.Min(capacity, (short)8) - occupiedCount)
             {
-                await transaction.RollbackAsync(cancellationToken);
                 return new RegisterSessionResult(false, "SESSION_FULL", "Buổi chơi không còn đủ chỗ cho số vé đã chọn.");
             }
 
             // Bước C: Record Pending Registration (Timed place hold)
             var expiresAt = lateRevision.HasValue ? TKSC.Domain.Payments.LateEntryRules.HoldExpiry(now, endsAt) : (now.AddMinutes(15) < new DateTimeOffset(sessionStartVn, TimeSpan.FromHours(7)) ? now.AddMinutes(15) : new DateTimeOffset(sessionStartVn, TimeSpan.FromHours(7)));
-            var orderCode = $"SBO-{Guid.NewGuid():N}";
+            var orderCode = counterCode ?? previousOrder?.OrderCode ?? $"{(wholeCourt ? WholeCourtBooking.OrderPrefix + (needsReferee ? "REF-" : "SELF-") : "SBO-")}{Guid.NewGuid():N}";
             var totalAmount = checked(priceVnd * quantity);
+            if (previousOrder?.ExpiresAt is DateTimeOffset priorExpiry && priorExpiry < expiresAt) expiresAt = priorExpiry;
+            totalAmount = checked(totalAmount + (previousOrder?.AmountVnd ?? 0));
             long orderId;
             const string insertOrderSql = """
                 INSERT INTO dbo.social_booking_orders (order_code, payer_id, total_amount, status, expires_at)
                 VALUES (@orderCode, @payerId, @totalAmount, 'Pending', @expiresAt);
                 SELECT CONVERT(bigint, SCOPE_IDENTITY());
                 """;
+            if (previousOrder?.OrderId is long priorOrderId)
+            {
+                orderId = priorOrderId;
+                await WorkflowSql.Execute(connection, transaction,
+                    "UPDATE dbo.social_booking_orders SET total_amount=@amount, expires_at=@expiry WHERE id=@order", cancellationToken,
+                    ("@amount", totalAmount), ("@expiry", expiresAt), ("@order", orderId));
+            }
+            else
             await using (var insertOrderCmd = new SqlCommand(insertOrderSql, connection, transaction))
             {
                 insertOrderCmd.Parameters.Add("@orderCode", SqlDbType.VarChar, 100).Value = orderCode;
@@ -572,16 +648,34 @@ public sealed class SqlSessionStore(string connectionString, be_da.Application.I
                 await late.ExecuteNonQueryAsync(cancellationToken);
             }
 
+            if (requestAssessment)
+                await WorkflowSql.Execute(connection, transaction, """
+                    IF NOT EXISTS(SELECT 1 FROM dbo.player_sport_profiles WHERE player_id=@player AND sport_id=@sport)
+                        INSERT dbo.player_sport_profiles(player_id,sport_id,rating_status) VALUES(@player,@sport,'Unrated');
+                    INSERT dbo.audit_logs(actor_id,action,entity_type,entity_id)
+                    VALUES(@actor,'assessment_requested','Ticket',@ticket);
+                    """, cancellationToken, ("@actor", staffId ?? userId), ("@ticket", ticketId), ("@player", playerId), ("@sport", sportId));
+
+            if (staffId is long cashier)
+            {
+                await SettleCounterSaleAsync(connection, transaction, cashier, payerId, orderId, orderCode, totalAmount, cancellationToken);
+                if (requestAssessment)
+                    await WorkflowSql.Execute(connection, transaction, WorkflowSql.QueueAssessmentRequests, cancellationToken, ("@order", orderId));
+            }
+
             // Durable web/email events commit atomically with the held ticket.
+            if (counter is null || !string.IsNullOrWhiteSpace(counter.PlayerEmail))
             await using (var notify = new SqlCommand("""
                 INSERT INTO dbo.notifications (user_id, channel, title, reference_type, reference_id, status)
-                VALUES (@userId, 'web', @title, 'ticket_reserved', @ticketId, 'unread'),
-                       (@userId, 'email', @title, 'ticket_reserved', @ticketId, 'pending');
+                VALUES (@userId, 'web', @title, @kind, @ticketId, 'unread'),
+                       (@userId, 'email', @title, @kind, @ticketId, 'pending');
                 """, connection, transaction))
             {
                 notify.Parameters.Add("@userId", SqlDbType.BigInt).Value = userId;
                 notify.Parameters.Add("@ticketId", SqlDbType.BigInt).Value = ticketId;
-                notify.Parameters.Add("@title", SqlDbType.NVarChar, 255).Value = TKSC.Application.Services.Notifications.TicketNotifications.Title("ticket_reserved", ticketId);
+                var kind = counter is null ? "ticket_reserved" : "ticket_paid";
+                notify.Parameters.AddWithValue("@kind", kind);
+                notify.Parameters.Add("@title", SqlDbType.NVarChar, 255).Value = TKSC.Application.Services.Notifications.TicketNotifications.Title(kind, ticketId);
                 await notify.ExecuteNonQueryAsync(cancellationToken);
             }
 
@@ -604,19 +698,7 @@ public sealed class SqlSessionStore(string connectionString, be_da.Application.I
                 mapping.Parameters.AddWithValue("@quote",System.Text.Json.JsonSerializer.Serialize(zalo));
                 await mapping.ExecuteNonQueryAsync(cancellationToken);
             }
-            await transaction.CommitAsync(cancellationToken);
-            return new RegisterSessionResult(Success: true, ErrorCode: null, Message: "Giữ chỗ thành công. Vui lòng thanh toán trước khi hết hạn.", Reason: null, OrderId: orderId, OrderCode: orderCode, TicketId: ticketId, TicketCode: ticketCode, AmountVnd: totalAmount, ExpiresAt: expiresAt);
-        }
-        catch (SqlException ex)when (ex.Number is 2601 or 2627)
-        {
-            await transaction.RollbackAsync(cancellationToken);
-            return new RegisterSessionResult(false, "CONCURRENCY_CONFLICT", "Đã xảy ra tranh chấp dữ liệu khi giữ chỗ. Vui lòng thử lại.");
-        }
-        catch
-        {
-            await transaction.RollbackAsync(cancellationToken);
-            throw;
-        }
+            return new RegisterSessionResult(Success: true, ErrorCode: null, Message: counter is not null ? "Đã thu tiền và cấp vé." : wholeCourt ? "Đã giữ toàn bộ sân cho buổi này. Vui lòng thanh toán trước khi hết hạn." : "Giữ chỗ thành công. Vui lòng thanh toán trước khi hết hạn.", Reason: null, OrderId: orderId, OrderCode: orderCode, TicketId: ticketId, TicketCode: ticketCode, AmountVnd: totalAmount, ExpiresAt: counter is null ? expiresAt : null, Quantity: quantity + (previousOrder?.Quantity ?? 0), WholeCourt: wholeCourt);
     }
 
     private static SessionSummary ReadSessionSummary(SqlDataReader reader)
@@ -626,47 +708,10 @@ public sealed class SqlSessionStore(string connectionString, be_da.Application.I
         var date = DateOnly.FromDateTime(reader.GetDateTime(11));
         var venueId = reader.FieldCount > 18 && !reader.IsDBNull(18) ? reader.GetInt64(18) : 1L;
         var venueAddress = reader.FieldCount > 19 && !reader.IsDBNull(19) ? reader.GetString(19) : null;
-        return new SessionSummary(Id: reader.GetInt64(0), SportId: reader.GetInt64(1), SportCode: reader.GetString(2), SportName: reader.GetString(3), CourtId: reader.GetInt64(4), CourtName: reader.GetString(5), VenueName: reader.GetString(6), TimeSlotId: reader.GetInt64(7), StartTime: startTime, EndTime: endTime, TimeLabel: reader.IsDBNull(10) ? $"{startTime:hh\\:mm} - {endTime:hh\\:mm}" : reader.GetString(10), SessionDate: date, Band: reader.IsDBNull(12) ? null : reader.GetString(12), Capacity: reader.GetInt16(13), PriceVnd: reader.GetInt32(14), Status: reader.GetString(15), CreatedBy: reader.GetInt64(16), OccupiedPlaces: Convert.ToInt16(reader.GetInt32(17)), VenueId: venueId, VenueAddress: venueAddress);
-    }
-
-    private static async Task<(Dictionary<long, PlayerSportProfileInfo> Profiles, HashSet<long> Exceptions)> LoadPlayerProfilesAndExceptionsAsync(SqlConnection connection, long userId, CancellationToken cancellationToken)
-    {
-        var profiles = new Dictionary<long, PlayerSportProfileInfo>();
-        var exceptions = new HashSet<long>();
-        const string sql = """
-            SELECT psp.sport_id, psp.current_band, psp.current_score, psp.rating_status, p.id AS player_id
-            FROM dbo.player_sport_profiles psp
-            JOIN dbo.players p ON p.id = psp.player_id
-            WHERE p.user_id = @userId;
-
-            SELECT se.session_id
-            FROM dbo.session_exceptions se
-            JOIN dbo.players p ON p.id = se.player_id
-            WHERE p.user_id = @userId AND se.approved_by IS NOT NULL;
-            """;
-        await using var cmd = new SqlCommand(sql, connection);
-        cmd.Parameters.Add("@userId", SqlDbType.BigInt).Value = userId;
-        await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
-        while (await reader.ReadAsync(cancellationToken))
-        {
-            var sportId = reader.GetInt64(0);
-            var rawBand = reader.IsDBNull(1) ? null : reader.GetString(1);
-            var score = reader.IsDBNull(2) ? null : (short? )reader.GetInt16(2);
-            var band = NormalizeBand(rawBand, score);
-            var status = reader.IsDBNull(3) ? null : reader.GetString(3);
-            var playerId = reader.GetInt64(4);
-            profiles[sportId] = new PlayerSportProfileInfo(playerId, sportId, band, score, status);
-        }
-
-        if (await reader.NextResultAsync(cancellationToken))
-        {
-            while (await reader.ReadAsync(cancellationToken))
-            {
-                exceptions.Add(reader.GetInt64(0));
-            }
-        }
-
-        return (profiles, exceptions);
+        decimal? average = reader.IsDBNull(20) ? null : reader.GetDecimal(20);
+        short? personalScore = reader.IsDBNull(21) ? null : reader.GetInt16(21);
+        decimal? distance = average.HasValue && personalScore.HasValue ? Math.Abs(average.Value - personalScore.Value) : null;
+        return new SessionSummary(Id: reader.GetInt64(0), SportId: reader.GetInt64(1), SportCode: reader.GetString(2), SportName: reader.GetString(3), CourtId: reader.GetInt64(4), CourtName: reader.GetString(5), VenueName: reader.GetString(6), TimeSlotId: reader.GetInt64(7), StartTime: startTime, EndTime: endTime, TimeLabel: reader.IsDBNull(10) ? $"{startTime:hh\\:mm} - {endTime:hh\\:mm}" : reader.GetString(10), SessionDate: date, Band: null, Capacity: reader.GetInt16(13), PriceVnd: reader.GetInt32(14), Status: reader.GetString(15), CreatedBy: reader.GetInt64(16), OccupiedPlaces: Convert.ToInt16(reader.GetInt32(17)), VenueId: venueId, VenueAddress: venueAddress, AverageSkillScore: average, SkillDistance: distance);
     }
 
     internal static string? NormalizeBand(string? band, short? score)
@@ -699,14 +744,4 @@ public sealed class SqlSessionStore(string connectionString, be_da.Application.I
         return null;
     }
 
-    private static (bool IsEligible, string? Reason) CheckEligibility(SessionSummary session, Dictionary<long, PlayerSportProfileInfo> profiles, HashSet<long> exceptions)
-    {
-        if (exceptions.Contains(session.Id))
-            return (true, null);
-
-        profiles.TryGetValue(session.SportId, out var profile);
-        return SessionSkillRange.Allows(session.Band, profile?.CurrentScore)
-            ? (true, null)
-            : (false, SessionSkillRange.BookingMessage);
-    }
 }

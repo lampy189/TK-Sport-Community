@@ -6,6 +6,7 @@ import {
   MapPin,
   Ticket,
 } from "lucide-react";
+import { OngoingSessions } from "../late-entry/LateEntrySales";
 import { api } from "../../api";
 import { demoMode, paymentClient } from "../payment/paymentClient";
 
@@ -40,6 +41,8 @@ export default function PlayerHome({
   onBrowse,
   onTickets,
   onSelectSession,
+  onMoreOngoing,
+  onSelectOngoing,
 }) {
   const [sessions, setSessions] = useState([]);
   const [tickets, setTickets] = useState(null);
@@ -112,6 +115,7 @@ export default function PlayerHome({
           </div>
         </div>
       </section>
+      {!preview && onMoreOngoing && <OngoingSessions className="player-container player-section" onMore={onMoreOngoing} onSelectSession={onSelectOngoing} />}
       {sessions.length > 0 && (
         <section
           className="player-container player-section"

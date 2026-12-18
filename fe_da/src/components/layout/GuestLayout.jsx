@@ -6,6 +6,8 @@ export default function GuestLayout({
   isOverview,
   onHome,
   onBrowse,
+  onCourtBooking,
+  bookingPage,
   onLogin,
   children,
 }) {
@@ -95,11 +97,12 @@ export default function GuestLayout({
               Cộng đồng
             </a>
             <button
-              onClick={browse}
-              aria-current={!isOverview ? "page" : undefined}
+              onClick={() => { setMenuOpen(false); setSection(null); onCourtBooking(); }}
+              aria-current={bookingPage === "Đặt sân" ? "page" : undefined}
             >
-              Lịch social
+              Đặt sân
             </button>
+            <button onClick={browse} aria-current={bookingPage === "Xé vé" ? "page" : undefined}>Xé vé</button>
           </nav>
           <div className="guest-header-actions">
             <button className="guest-login" onClick={onLogin}>

@@ -46,7 +46,7 @@ public sealed class SqlAccountStore(string connectionString, be_da.Application.I
     {
         await using var connection = new SqlConnection(connectionString);
         await be_da.Infrastructure.Persistence.SportCenterConnection.OpenAsync(connection, cancellationToken, dataScope);
-        await using var command = new SqlCommand(await AccountSelectAsync(connection, cancellationToken) + " WHERE u.email=@email;", connection);
+        await using var command = new SqlCommand(await AccountSelectAsync(connection, cancellationToken) + " WHERE u.email=@email AND u.email NOT LIKE '%@counter.invalid';", connection);
         command.Parameters.Add("@email", SqlDbType.NVarChar, 320).Value = email;
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         return await reader.ReadAsync(cancellationToken) ? Read(reader) : null;

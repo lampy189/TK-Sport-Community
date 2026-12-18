@@ -55,7 +55,10 @@ public sealed class SkillAssessmentRepository(Sep490Context db, TimeProvider clo
                 Name = s.Sport.Name,
                 Court = s.Court.Name,
                 StartTime = s.TimeSlot.StartTime,
-                EndTime = s.TimeSlot.EndTime
+                EndTime = s.TimeSlot.EndTime,
+                AssessmentRequestCount = s.Tickets.Count(t => t.Order.Status == "paid"
+                    && (t.Status == "confirmed" || t.Status == "checkedin" || t.Status == "paid" || t.Status == "valid")
+                    && db.AuditLogs.Any(a => a.Action == "assessment_requested" && a.EntityType == "Ticket" && a.EntityId == t.Id))
             }).ToListAsync(ct);
     public Task<long> PlayerContextCourtsAsync(CancellationToken ct, Session session) => db.Courts.Where(c => c.Id == session.CourtId).Select(c => c.VenueId).SingleAsync(ct);
     public Task<AssessmentPlayerProfile?> PlayerContextPlayerSportProfilesAsync(long playerId, CancellationToken ct, Session session) => db.PlayerSportProfiles.AsNoTracking().Where(p => p.PlayerId == playerId && p.SportId == session.SportId).Select(p => new AssessmentPlayerProfile { CurrentScore = p.CurrentScore, CurrentBand = p.CurrentBand, RatingStatus = p.RatingStatus, Sport = p.Sport.Name }).SingleOrDefaultAsync(ct);
@@ -64,14 +67,14 @@ public sealed class SkillAssessmentRepository(Sep490Context db, TimeProvider clo
     public Task<List<Rubric>> ActiveRubricListAsync(long sportId, CancellationToken ct) => Rubrics.Where(r => r.SportId == sportId && r.IsActive == true).ToListAsync(ct);
     public Task<bool> AssignedSessionSessionRefereesExistsAsync(long sessionId, long actorId, CancellationToken ct) => db.SessionReferees.AnyAsync(r => r.SessionId == sessionId && r.RefereeId == actorId, ct);
     public Task<Session?> AssignedSessionSessionsAsync(long sessionId, CancellationToken ct) => db.Sessions.Include(s => s.TimeSlot).SingleOrDefaultAsync(s => s.Id == sessionId, ct);
-    public Task<List<AssessmentAttendeeIdentity>> GetAttendeesTicketsListAsync(long sessionId, long actorId, CancellationToken ct) => db.Tickets.Where(t => t.SessionId == sessionId && (t.TicketCode == null || !t.TicketCode.StartsWith(GroupTicketCode.GuestPrefix)) && t.Status == "checkedin" && t.CheckedInBy != null && t.Order.Status == "paid" && t.Player.UserId != actorId).Select(t => new AssessmentAttendeeIdentity { PlayerId = t.PlayerId, FullName = t.Player.User.FullName }).Distinct().OrderBy(t => t.FullName).ToListAsync(ct);
+    public Task<List<AssessmentAttendeeIdentity>> GetAttendeesTicketsListAsync(long sessionId, long actorId, CancellationToken ct) => db.Tickets.Where(t => t.SessionId == sessionId && db.AuditLogs.Any(a => a.Action == "assessment_requested" && a.EntityType == "Ticket" && a.EntityId == t.Id) && (t.TicketCode == null || !t.TicketCode.StartsWith(GroupTicketCode.GuestPrefix)) && t.Status == "checkedin" && t.CheckedInBy != null && t.Order.Status == "paid" && t.Player.UserId != actorId).Select(t => new AssessmentAttendeeIdentity { PlayerId = t.PlayerId, FullName = t.Player.User.FullName }).Distinct().OrderBy(t => t.FullName).ToListAsync(ct);
     public Task<List<PlayerSportProfile>> GetAttendeesPlayerSportProfilesListAsync(CancellationToken ct, Session session, long[] ids) => db.PlayerSportProfiles.Where(p => ids.Contains(p.PlayerId) && p.SportId == session.SportId).ToListAsync(ct);
     public Task<List<Assessment>> GetAttendeesAssessmentsListAsync(long sessionId, long actorId, CancellationToken ct) => db.Assessments.Where(a => a.SessionId == sessionId && a.AssessorId == actorId && a.AssessmentType == "on_court").ToListAsync(ct);
     public Task<PlayerSportProfile?> OpenPlayerSportProfilesAsync(long playerId, CancellationToken ct, Session session) => db.PlayerSportProfiles.Include(p => p.Player).SingleOrDefaultAsync(p => p.PlayerId == playerId && p.SportId == session.SportId, ct);
     public Task<Assessment?> OpenAsync(long sessionId, long actorId, CancellationToken ct, PlayerSportProfile profile) => Assessments.SingleOrDefaultAsync(a => a.SessionId == sessionId && a.PlayerSportProfileId == profile.Id && a.AssessorId == actorId && a.AssessmentType == "on_court", ct);
     public void AddAssessments(Assessment value) => db.Assessments.Add(value);
     public Task<int> SaveAsync(CancellationToken ct) => db.SaveChangesAsync(ct);
-    public Task<bool> CheckAttendanceTicketsExistsAsync(long sessionId, PlayerSportProfile profile, CancellationToken ct) => db.Tickets.AnyAsync(t => t.SessionId == sessionId && t.PlayerId == profile.PlayerId && (t.TicketCode == null || !t.TicketCode.StartsWith(GroupTicketCode.GuestPrefix)) && t.Status == "checkedin" && t.CheckedInBy != null && t.Order.Status == "paid", ct);
+    public Task<bool> CheckAttendanceTicketsExistsAsync(long sessionId, PlayerSportProfile profile, CancellationToken ct) => db.Tickets.AnyAsync(t => t.SessionId == sessionId && db.AuditLogs.Any(a => a.Action == "assessment_requested" && a.EntityType == "Ticket" && a.EntityId == t.Id) && t.PlayerId == profile.PlayerId && (t.TicketCode == null || !t.TicketCode.StartsWith(GroupTicketCode.GuestPrefix)) && t.Status == "checkedin" && t.CheckedInBy != null && t.Order.Status == "paid", ct);
     public Task<Assessment?> LoadAsync(long id, CancellationToken ct) => Assessments.SingleOrDefaultAsync(a => a.Id == id, ct);
     public Task<Assessment?> LatestPublishedObservationAsync(long profileId, long assessmentId, CancellationToken ct) =>
         db.Assessments.AsNoTracking().Include(a => a.AssessmentScores).ThenInclude(s => s.Dimension)

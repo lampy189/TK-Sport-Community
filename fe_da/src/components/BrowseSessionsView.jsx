@@ -1,13 +1,14 @@
-import { bookingSkillRange } from "../config/skillScale";
+import { OngoingSessions } from "../pages/late-entry/LateEntrySales";
+import { sessionAverageSkill } from "../config/skillScale";
 import { DEFAULT_TIME_SLOTS } from "../config/sessionTimeSlots";
 import PaginatedList from './ui/PaginatedList';
 import { useState, useEffect, useMemo } from "react";
-import { CalendarDays, CalendarRange, ChevronLeft, ChevronRight, Clock, List, MapPin, Users, Sparkles, ArrowRight, SlidersHorizontal, Ticket, Zap } from "lucide-react";
+import { CalendarDays, CalendarRange, ChevronLeft, ChevronRight, Clock, List, MapPin, Users, Sparkles, ArrowRight, SlidersHorizontal, Ticket } from "lucide-react";
 import StatePanel from "./ui/StatePanel";
 import SessionCourtPhoto from "./SessionCourtPhoto";
 import "../styles/sessions.css";
 import { api } from "../api";
-import { LateEntryOffers } from '../pages/late-entry/LateEntrySales';
+import { sessionTime } from "../pages/sessions/sessionTime";
 function parseTimeToMinutes(rawTime) {
   if (!rawTime) return null;
   const clean = String(rawTime).trim().slice(0, 5);
@@ -110,11 +111,8 @@ function formatSlotTimeRange(slot) {
 }
 function getSessionStartMs(s) {
   if (!s?.sessionDate) return 0;
-  const parts = s.sessionDate.split("-").map(n => parseInt(n, 10));
-  if (parts.length !== 3 || parts.some(n => Number.isNaN(n))) return 0;
-  const rawStart = (s.startTime || s.timeLabel?.split("-")[0] || "00:00").trim().slice(0, 5);
-  const [hh, mm] = rawStart.split(":").map(n => parseInt(n, 10) || 0);
-  return new Date(parts[0], parts[1] - 1, parts[2], hh, mm, 0, 0).getTime();
+  const time = (s.startTime || s.timeLabel?.split("-")[0] || "").trim().slice(0, 5);
+  return time ? sessionTime(s.sessionDate, time) : 0;
 }
 function isSessionPastStart(s, nowMs = Date.now()) {
   const startMs = getSessionStartMs(s);
@@ -127,6 +125,8 @@ function isSessionFull(s) {
 export function BrowseSessionsView({
   user,
   onSelectSession,
+  onMoreOngoing,
+  onSelectOngoing,
   onNavigate,
   initialSport = "ALL"
 }) {
@@ -141,10 +141,9 @@ export function BrowseSessionsView({
 
   // Filters state
   const [selectedSport, setSelectedSport] = useState(initialSport);
-  const [selectedSessionType, setSelectedSessionType] = useState("ALL");
   const [selectedDate, setSelectedDate] = useState("");
   const [selectedSlot, setSelectedSlot] = useState("ALL");
-  const [filterEligibleOnly, setFilterEligibleOnly] = useState(false);
+  const [showSuggestions, setShowSuggestions] = useState(false);
 
   // Load time slots once. Session APIs use the signed-in center.
   useEffect(() => {
@@ -234,34 +233,22 @@ export function BrowseSessionsView({
   }
   function getSessionTitle(s) {
     if (s.sportName === "Badminton") {
-      if (s.timeLabel?.includes("18:00") && s.band === "B2") return "Cầu lông sau giờ làm";
+      if (s.timeLabel?.includes("18:00")) return "Cầu lông sau giờ làm";
       if (s.timeLabel?.includes("20:00")) return "Cầu lông phong trào tối";
-      if (s.band === "B3") return "Cầu lông nâng cao";
       return "Giao lưu cầu lông";
     } else {
       if (s.timeLabel?.includes("08:00")) return "Pickleball cuối tuần";
-      if (!s.band) return "Pickleball giao lưu mở";
       return "Giao lưu Pickleball";
     }
   }
-  const displayedSessions = useMemo(() => sessions.filter(s => !filterEligibleOnly || s.isEligibleSuggestion === true), [sessions, filterEligibleOnly]);
+  const displayedSessions = useMemo(() => sessions.filter(s =>
+    !isSessionPastStart(s) && (!showSuggestions || (s.skillDistance != null && s.priceVnd > 0))),
+  [sessions, showSuggestions]);
 
-  // Counts for Quick Filter Tabs (open sessions in list mode, or all in timetable mode)
-  const sessionTypeCounts = useMemo(() => {
-    const nowMs = Date.now();
-    const basePool = viewMode === "list" ? displayedSessions.filter(s => !isSessionFull(s) && !isSessionPastStart(s, nowMs)) : displayedSessions;
-    const social = basePool.length;
-    return {
-      all: basePool.length,
-      social
-    };
-  }, [displayedSessions, viewMode]);
-
-  // Open sessions for List View: exclude sessions that are already full or past their start time
-  const openListSessions = useMemo(() => {
-    const nowMs = Date.now();
-    return displayedSessions.filter(s => !isSessionFull(s) && !isSessionPastStart(s, nowMs)).sort((a, b) => getSessionStartMs(a) - getSessionStartMs(b));
-  }, [displayedSessions]);
+  const openListSessions = useMemo(() => displayedSessions
+    .filter(s => !isSessionFull(s) && !isSessionPastStart(s))
+    .sort((a, b) => (showSuggestions ? a.skillDistance - b.skillDistance : 0) || getSessionStartMs(a) - getSessionStartMs(b)),
+  [displayedSessions, showSuggestions]);
 
   // Build 7 days of the currently selected week (Monday -> Sunday)
   const todayIso = toIsoDateString(new Date());
@@ -319,17 +306,6 @@ export function BrowseSessionsView({
         </div>
         <div className="filter-fields">
           <div className="filter-field">
-            <label htmlFor="session-type">Loại lịch / Vé mở bán</label>
-            <select id="session-type" value={selectedSessionType} onChange={e => {
-            setSelectedSessionType(e.target.value);
-            if (e.target.value === 'Remaining') setSelectedDate(todayIso);
-          }}>
-              <option value="ALL">Tất cả</option>
-              <option value="Social">Lịch Social</option>
-              <option value="Remaining">Vé giờ lẻ</option>
-            </select>
-          </div>
-          <div className="filter-field">
             <label htmlFor="session-sport">Môn thể thao</label>
             <select id="session-sport" value={selectedSport} onChange={e => setSelectedSport(e.target.value)}>
               <option value="ALL">Tất cả bộ môn</option>
@@ -360,47 +336,27 @@ export function BrowseSessionsView({
           </button>
         </div>
 
-        {/* Session and late-entry filters */}
-        <div className="session-quick-pills-row">
-          <div className="session-type-pills" role="group" aria-label="Phân loại vé">
-            <button type="button" className={`session-type-pill ${selectedSessionType === "ALL" ? "is-active" : ""}`} onClick={() => setSelectedSessionType("ALL")}>
-              Tất cả
-            </button>
-            <button type="button" className={`session-type-pill ${selectedSessionType === "Social" ? "is-active" : ""}`} onClick={() => setSelectedSessionType("Social")}>
-              Lịch Social ({sessionTypeCounts.social})
-            </button>
-            <button type="button" className={`session-type-pill ${selectedSessionType === 'Remaining' ? 'is-active' : ''}`} onClick={() => {
-            setSelectedSessionType('Remaining');
-            setSelectedDate(todayIso);
-          }}>
-              <Zap size={15} /> Vé giờ lẻ
-            </button>
-          </div>
-
-        </div>
-
         <div className="filter-footer">
-          <label className="eligibility-toggle">
-            <input type="checkbox" checked={filterEligibleOnly} onChange={() => setFilterEligibleOnly(!filterEligibleOnly)} />
-            <span>Chỉ buổi chơi phù hợp với trình độ của tôi</span>
-          </label>
+          <button type="button" className="button button-secondary" aria-pressed={showSuggestions} onClick={() => {
+            if (!showSuggestions) setViewMode("list");
+            setShowSuggestions(!showSuggestions);
+          }}><Sparkles size={15} aria-hidden="true" /> {showSuggestions ? "Xem tất cả buổi chơi" : "Gợi ý buổi chơi"}</button>
           <button className="text-button" onClick={() => {
           setSelectedSport("ALL");
-          setSelectedSessionType("ALL");
           setSelectedDate("");
           setSelectedSlot("ALL");
-          setFilterEligibleOnly(false);
+          setShowSuggestions(false);
         }}>
             Đặt lại toàn bộ bộ lọc
           </button>
         </div>
       </section>
 
-      {(selectedSessionType === 'ALL' || selectedSessionType === 'Remaining') && <LateEntryOffers sport={selectedSport} sessionIds={loading ? [] : displayedSessions.map(s => s.id)} showEmpty={selectedSessionType === "Remaining"} onSelectSession={onSelectSession} />}
-      {selectedSessionType !== 'Remaining' && <>
+      {onMoreOngoing && <OngoingSessions onMore={onMoreOngoing} onSelectSession={onSelectOngoing} />}
+
       <div className="results-heading">
         <div className="results-heading-left">
-          <h2>Lịch social</h2>
+          <h2>Xé vé</h2>
           <span role="status">
             {loading ? "Đang tìm buổi chơi…" : error ? "Chưa tải được dữ liệu" : viewMode === "timetable" ? `${sessionsInSelectedWeek.length} buổi trong tuần (${displayedSessions.length} tổng)` : `${openListSessions.length} buổi chơi đang mở`}
           </span>
@@ -525,7 +481,7 @@ export function BrowseSessionsView({
                             const isPast = isSessionPastStart(s);
                             const isLocked = isFull || isPast;
                             const isBadminton = s.sportName === "Badminton";
-                            const bandLabel = bookingSkillRange(s.band);
+                            const averageLabel = sessionAverageSkill(s.averageSkillScore);
                             return <button type="button" key={s.id} disabled={isLocked} aria-disabled={isLocked} className={["timetable-event", isLocked ? "is-locked" : isBadminton ? "is-badminton" : "is-pickleball"].filter(Boolean).join(" ")} onClick={() => {
                               if (!isLocked) onSelectSession(s.id);
                             }} title={isPast ? "Buổi chơi đã qua thời điểm bắt đầu (Đã khóa)" : isFull ? "Buổi chơi đã đủ người (Đã khóa)" : `Xem chi tiết: ${getSessionTitle(s)} (${s.courtName})`}>
@@ -533,9 +489,9 @@ export function BrowseSessionsView({
                                         <div className="timetable-event-title">
                                           <span>
                                             {isBadminton ? "Cầu lông" : "Pickleball"}{" "}
-                                            - {bandLabel}
+                                            - {averageLabel}
                                           </span>
-                                          {!isLocked && s.band && s.isEligibleSuggestion === true && <Sparkles size={13} className="timetable-eligible-icon" aria-label="Đủ điều kiện trình độ" />}
+
                                         </div>
                                         <div className="timetable-event-meta">
                                           <MapPin size={12} />
@@ -570,18 +526,17 @@ export function BrowseSessionsView({
               </table>
             </div>
           </div>
-        </section> : openListSessions.length === 0 ? <StatePanel title={"Chưa tìm thấy buổi chơi đang mở"} description={"Các buổi chơi đã đủ chỗ hoặc đã qua thời điểm bắt đầu đã được ẩn khỏi danh sách. Hãy chọn ngày khác hoặc chuyển sang Thời gian biểu để xem toàn bộ lịch tuần."} action={<button className="button button-primary" onClick={() => {
+        </section> : openListSessions.length === 0 ? <StatePanel title={showSuggestions ? "Chưa có gợi ý buổi chơi" : "Chưa tìm thấy buổi chơi đang mở"} description={showSuggestions ? "Gợi ý cần điểm cá nhân theo môn và buổi còn chỗ đã có người chơi có điểm." : "Chọn ngày khác hoặc xem thời gian biểu để xem toàn bộ lịch tuần."} action={<button className="button button-primary" onClick={() => {
         setSelectedSport("ALL");
-        setSelectedSessionType("ALL");
         setSelectedDate("");
         setSelectedSlot("ALL");
-        setFilterEligibleOnly(false);
+        setShowSuggestions(false);
       }}>
               Xóa bộ lọc
             </button>} /> : <div className="session-list">
           <PaginatedList items={openListSessions}>{s => {
             const availableSlots = s.availableSlots ?? s.capacity - s.occupiedPlaces;
-            const bandLabel = bookingSkillRange(s.band);
+            const averageLabel = sessionAverageSkill(s.averageSkillScore);
             return (
               <article className="session-card session-list-row" key={s.id}>
                 <SessionCourtPhoto session={s} />
@@ -590,10 +545,10 @@ export function BrowseSessionsView({
                   <ul className="session-meta">
                     <li><MapPin size={16} aria-hidden="true" /> <span>{s.courtName}{s.venueName ? ` · ${s.venueName}` : ""}</span></li>
                     <li><Clock size={16} aria-hidden="true" /> <span><strong>{s.timeLabel || `${s.startTime} - ${s.endTime}`}</strong> · {formatSessionDate(s.sessionDate)}</span></li>
-                    <li><Users size={16} aria-hidden="true" /> <span>{bandLabel}</span></li>
+                    <li><Users size={16} aria-hidden="true" /> <span>{averageLabel}</span></li>
                   </ul>
-                  {s.band && s.isEligibleSuggestion === true && <span className="session-match">
-                    <Sparkles size={14} aria-hidden="true" /> Phù hợp trình độ của bạn
+                  {showSuggestions && <span className="session-match">
+                    <Sparkles size={14} aria-hidden="true" /> Chênh {(Number(s.skillDistance) / 10).toLocaleString("vi-VN", { maximumFractionDigits: 2 })} điểm
                   </span>}
                 </div>
                 <div className="session-row-booking">
@@ -607,7 +562,6 @@ export function BrowseSessionsView({
             );
           }}</PaginatedList>
         </div>}
-      </>}
       <aside className="tickets-callout">
         <span className="callout-icon">
           <Ticket size={24} />

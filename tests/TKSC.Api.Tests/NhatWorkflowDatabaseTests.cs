@@ -61,7 +61,7 @@ public sealed class NhatWorkflowDatabaseTests
         public OperationsRepository Operations(string role="Owner")=>new(Config,new Scope(role,Venue));
     }
     [WorkflowDatabaseFact]
-    public async Task NewSkillRequestsNotifyTheRightRefereesOnce()
+    public async Task CounterAssessmentRequestsAndAppealsNotifyTheRightRefereesOnce()
     {
         var fixture = new Fixture();
         await fixture.Init();
@@ -96,15 +96,20 @@ public sealed class NhatWorkflowDatabaseTests
         await using var db = new TKSC.Infrastructure.Persistence.Contexts.Sep490Context(options);
         var service = new TKSC.Application.Services.SkillReviewService(new TKSC.Infrastructure.Persistence.Repositories.SkillReviewRepository(db, TimeProvider.System), TimeProvider.System);
         var reason = new TKSC.Application.DTOs.ReviewInput("Lý do kiểm thử thông báo cho trọng tài.");
-        var exception = await service.RequestException(session, fixture.A, reason, default);
-        await service.RequestException(session, fixture.A, reason, default);
+        var email = $"counter-test-{Guid.NewGuid():N}@example.invalid";
+        await fixture.Sql("UPDATE dbo.users SET email=@email WHERE id=@id; SELECT 1;", ("@email", email), ("@id", fixture.A));
+        var sessions = new SqlSessionStore(fixture.Connection, new Scope("Staff", fixture.Venue));
+        var request = new CounterSessionRequest(Guid.NewGuid(), 1, 100000, null, email, true);
+        var sale = await sessions.RegisterCounterAsync(fixture.Staff, session, request, default);
+        var retry = await sessions.RegisterCounterAsync(fixture.Staff, session, request, default);
+        Assert.True(sale.Success, sale.Message);
+        Assert.Equal(sale.TicketId, retry.TicketId);
         var appeal = await service.RequestAppeal(assessment, fixture.A, reason, default);
         await service.RequestAppeal(assessment, fixture.A, reason, default);
-        var exceptionId = JsonSerializer.SerializeToElement(exception).GetProperty("Id").GetInt64();
         var appealId = JsonSerializer.SerializeToElement(appeal).GetProperty("Id").GetInt64();
         Assert.Equal(2, await fixture.Sql("""
-            SELECT COUNT(*) FROM dbo.notifications WHERE reference_type='referee_skill_exception' AND reference_id=@id AND user_id IN (@first,@second) AND status='unread';
-            """, ("@id",exceptionId), ("@first",referee), ("@second",secondReferee)));
+            SELECT COUNT(*) FROM dbo.notifications WHERE reference_type='referee_assessment_requested' AND reference_id=@id AND user_id IN (@first,@second) AND status='unread';
+            """, ("@id",sale.TicketId), ("@first",referee), ("@second",secondReferee)));
         Assert.Equal(referee, await fixture.Sql("""
             SELECT CASE WHEN COUNT(*)=1 THEN MIN(user_id) END FROM dbo.notifications
             WHERE reference_type='referee_rating_appeal' AND reference_id=@id AND status='unread';
@@ -217,35 +222,97 @@ public sealed class NhatWorkflowDatabaseTests
         Assert.Equal(1,await f.Sql("SELECT COUNT(*) FROM dbo.tickets WHERE session_id=@s",("@s",session)));
     }
     [WorkflowDatabaseFact]
-    public async Task IntermediateSessionAllowsAdjacentLevelsAndBlocksHigherLevels()
+    public async Task OpenBookingIgnoresLegacySkillBandAndAveragesOnlyPaidNamedPlayers()
     {
         var f = new Fixture();
         await f.Init();
-        var session = await f.Session(band: "4");
+        var session = await f.Session(band: "B1");
+        await f.SetInvitationSkillProfiles();
+        await f.Sql("UPDATE dbo.player_sport_profiles SET current_score=90 WHERE player_id=@player; SELECT 1;", ("@player", f.PlayerA));
         var sessions = f.Sessions();
         var invitations = f.Invitations();
-        await f.SetInvitationSkillProfiles();
-        var invitation = Id(await invitations.SendAsync(f.Inviter, session, new(f.PlayerA, "inviter"), default));
+        Assert.Contains(session, await invitations.EligibleSessionIdsAsync(f.Inviter, f.PlayerA, default));
+        var invitation = Id(await invitations.SendAsync(f.Inviter, session, new(f.PlayerB, "inviter"), default));
+        var invited = await sessions.AcceptInvitationAsync(f.B, invitation, default);
+        Assert.True(invited.Success, invited.Message);
+        var held = await sessions.RegisterSessionAsync(f.A, session, 2, default);
+        Assert.True(held.Success, held.Message);
+        var unrated = await sessions.RegisterSessionAsync(f.Inviter, session, 1, true, default);
+        Assert.True(unrated.Success, unrated.Message);
+        Assert.Equal(1, await f.Sql("""
+            SELECT COUNT(*) FROM dbo.player_sport_profiles
+            WHERE player_id=@player AND sport_id=@sport AND current_score IS NULL;
+            """, ("@player", f.InviterPlayer), ("@sport", f.Sport)));
+        Assert.Null((await sessions.GetSessionByIdAsync(session, f.A, default))!.Summary.AverageSkillScore);
 
-        Task<long> SetScore(int score) => f.Sql("""
-            UPDATE dbo.player_sport_profiles SET current_score=@score WHERE player_id=@player;
+        await f.Sql("""
+            UPDATE dbo.social_booking_orders SET status='paid' WHERE id IN(@first,@second);
+            UPDATE dbo.tickets SET status='confirmed' WHERE order_id IN(@first,@second);
             SELECT 1;
-            """, ("@score", score), ("@player", f.PlayerA));
+            """, ("@first", held.OrderId), ("@second", invited.OrderId));
+        var details = (await sessions.GetSessionByIdAsync(session, f.A, default))!.Summary;
+        Assert.Equal(60m, details.AverageSkillScore);
+        Assert.Equal(30m, details.SkillDistance);
+        Assert.Null((await sessions.GetSessionByIdAsync(session, f.Inviter, default))!.Summary.SkillDistance);
+        Assert.Equal(60m, Assert.Single(await sessions.GetSessionsAsync(new SessionFilter(VenueId: f.Venue), f.A, default)).AverageSkillScore);
+    }
 
-        foreach (var score in new[] { 60, 100 })
-        {
-            await SetScore(score);
-            Assert.Equal("SKILL_INELIGIBLE", (await sessions.RegisterSessionAsync(f.A, session, 4, default)).ErrorCode);
-            Assert.Equal("SKILL_INELIGIBLE", (await sessions.AcceptInvitationAsync(f.A, invitation, default)).ErrorCode);
-            Assert.NotNull((await sessions.GetSessionByIdAsync(session, f.A, default))!.Summary.IneligibilityReason);
-        }
-        foreach (var score in new[] { 0, 19, 20, 39, 40, 59 })
-        {
-            await SetScore(score);
-            Assert.Null((await sessions.GetSessionByIdAsync(session, f.A, default))!.Summary.IneligibilityReason);
-            Assert.Contains(session, await invitations.EligibleSessionIdsAsync(f.Inviter, f.PlayerA, default));
-        }
-        Assert.True((await sessions.AcceptInvitationAsync(f.A, invitation, default)).Success);
+    [WorkflowDatabaseFact]
+    public async Task CounterWalkInBooksAndPostsCashOnceWithinStaffVenue()
+    {
+        var f = new Fixture();
+        await f.Init();
+        var session = await f.Session(2, "B5");
+        var request = new CounterSessionRequest(Guid.NewGuid(), 2, 200000, "Walk-in fixture", null);
+        var outside = new SqlSessionStore(f.Connection, new Scope("Staff", f.OtherVenue));
+        Assert.False((await outside.RegisterCounterAsync(f.Staff, session, request, default)).Success);
+        var cashier = new SqlSessionStore(f.Connection, new Scope("Staff", f.Venue));
+        var sale = await cashier.RegisterCounterAsync(f.Staff, session, request, default);
+        Assert.True(sale.Success, sale.Message);
+        var retry = await cashier.RegisterCounterAsync(f.Staff, session, request, default);
+        Assert.Equal(sale.OrderId, retry.OrderId);
+        Assert.Equal(2, await f.Sql("""
+            SELECT COUNT(*) FROM dbo.tickets t JOIN dbo.ticket_funding tf ON tf.ticket_id=t.id
+            JOIN dbo.payments p ON p.id=tf.payment_id
+            WHERE t.order_id=@order AND t.status='confirmed' AND p.status='paid'
+              AND p.method='cash' AND p.amount_vnd=200000 AND p.confirmed_by=@staff;
+            """, ("@order", sale.OrderId), ("@staff", f.Staff)));
+        Assert.Equal(1, await f.Sql("""
+            SELECT COUNT(*) FROM dbo.revenue_entries re JOIN dbo.payments p ON p.id=re.payment_id
+            WHERE p.order_id=@order AND re.venue_id=@venue AND re.amount_vnd=200000;
+            """, ("@order", sale.OrderId), ("@venue", f.Venue)));
+        var details = (await f.Sessions().GetSessionByIdAsync(session, null, default))!;
+        Assert.Null(details.Summary.AverageSkillScore);
+        Assert.All(details.PublicParticipants, player => Assert.Equal(0, player.PlayerId));
+
+        var receipt = Assert.IsType<CounterTicketReceipt>(await cashier.GetCounterReceiptAsync(sale.OrderCode!, default));
+        Assert.Equal(sale.TicketCode, receipt.TicketCode);
+        Assert.Equal(200000, receipt.AmountPaidVnd);
+        Assert.Equal(2, receipt.Quantity);
+        Assert.Equal(2, receipt.AvailableAdmissions);
+        Assert.NotNull(receipt.PaidAt);
+        Assert.Null(await outside.GetCounterReceiptAsync(sale.OrderCode!, default));
+        Assert.Null(await f.Sessions().GetCounterReceiptAsync(sale.OrderCode!, default));
+        Assert.Null(await cashier.GetCounterReceiptAsync("unknown", default));
+        Assert.Equal(receipt, await cashier.GetCounterReceiptAsync($" {sale.OrderCode!.ToUpperInvariant()} ", default));
+
+        await f.Sql("""
+            UPDATE dbo.tickets SET status='checkedin',checked_in_by=@staff WHERE id=@first;
+            SELECT 1;
+            """, ("@first", sale.TicketId), ("@staff", f.Staff));
+        var partial = Assert.IsType<CounterTicketReceipt>(await cashier.GetCounterReceiptAsync(sale.OrderCode!, default));
+        Assert.Equal(1, partial.AvailableAdmissions);
+        Assert.Equal(sale.TicketCode, partial.TicketCode);
+
+        await f.Sql("""
+            UPDATE dbo.tickets SET status='checkedin',checked_in_by=@staff WHERE order_id=@order;
+            SELECT 1;
+            """, ("@order", sale.OrderId), ("@staff", f.Staff));
+        var used = Assert.IsType<CounterTicketReceipt>(await cashier.GetCounterReceiptAsync(sale.OrderCode!, default));
+        Assert.Equal(0, used.AvailableAdmissions);
+        Assert.Equal(2, used.CheckedInAdmissions);
+        Assert.Equal(receipt.AmountPaidVnd, used.AmountPaidVnd);
+        Assert.Null(used.TicketCode);
     }
 
     [WorkflowDatabaseFact]
@@ -308,6 +375,14 @@ public sealed class NhatWorkflowDatabaseTests
         var invitations = f.Invitations();
         var service = new InvitationService(invitations, f.Sessions());
         var invitation = Id(await service.SendAsync(f.Inviter, session, new(f.PlayerA, "inviter"), default));
+        var sent = Assert.Single(await invitations.ListAsync(f.Inviter, default));
+        var received = Assert.Single(await invitations.ListAsync(f.A, default));
+        Assert.Equal(invitation, sent.Id);
+        Assert.Equal(invitation, received.Id);
+        Assert.Equal("pending", received.Status);
+        Assert.Equal(f.Inviter, received.PayerUserId);
+        Assert.Null(received.OrderId);
+        Assert.DoesNotContain(session, await invitations.EligibleSessionIdsAsync(f.Inviter, f.PlayerA, default));
         Assert.Equal(0, await f.Sql("SELECT COUNT(*) FROM dbo.tickets WHERE session_id=@session", ("@session", session)));
         Assert.False((await f.Sessions().AcceptInvitationAsync(f.Inviter, invitation, default)).Success);
 
@@ -403,9 +478,6 @@ public sealed class NhatWorkflowDatabaseTests
             VALUES(@player,@sport,60,'B4','Rated');
             SELECT 1;
             """, ("@player", f.PlayerA), ("@sport", f.Sport));
-        Assert.Equal("SKILL_INELIGIBLE", (await sessions.RegisterLateEntryAsync(f.A, session, offer.Revision, 3, default)).ErrorCode);
-        await f.Sql("UPDATE dbo.player_sport_profiles SET current_score=59,current_band='B3' WHERE player_id=@player; SELECT 1;",
-            ("@player", f.PlayerA));
         var hold = await sessions.RegisterLateEntryAsync(f.A, session, offer.Revision, 3, default);
         if (hold.ErrorCode == "LATE_ENTRY_CHANGED")
         {

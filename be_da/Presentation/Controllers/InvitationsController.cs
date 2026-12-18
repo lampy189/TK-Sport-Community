@@ -29,7 +29,7 @@ public sealed class InvitationsController(IInvitationService service, IAntiforge
     public async Task<IActionResult> Reply(long id, InvitationReply request, CancellationToken ct)
     {
         if (!await Csrf()) return BadRequest(new { code = "invalid_csrf_token" });
-        return (await service.ReplyAsync(UserId, id, request.Accept, ct)).ToResponse();
+        return (await service.ReplyAsync(UserId, id, request.Accept, request.RequestAssessment, ct)).ToResponse();
     }
     private async Task<bool> Csrf()
     {

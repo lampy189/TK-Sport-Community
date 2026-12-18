@@ -17,12 +17,6 @@ public sealed class SkillReviewsController(ISkillReviewService service, IAntifor
     private long Actor => long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : 0;
     private string Role => User.FindFirstValue(ClaimTypes.Role)?.ToLowerInvariant() ?? "";
 
-    [HttpGet("exceptions")]
-    public Task<IActionResult> Exceptions([FromQuery] long? sessionId, CancellationToken ct) => Execute(() => service.Exceptions(Actor, Role, sessionId, ct));
-    [HttpPost("sessions/{id:long}/exceptions"), Authorize(Roles = "player,Player")]
-    public Task<IActionResult> RequestException(long id, ReviewInput input, CancellationToken ct) => Execute(() => service.RequestException(id, Actor, input, ct), true);
-    [HttpPost("exceptions/{id:long}/decision"), Authorize(Roles = "referee,Referee,manager,Manager")]
-    public Task<IActionResult> DecideException(long id, ExceptionDecision input, CancellationToken ct) => Execute(() => service.DecideException(id, Actor, Role, input, ct), true);
     [HttpGet("appeals")]
     public Task<IActionResult> Appeals(CancellationToken ct) => Execute(() => service.Appeals(Actor, Role, ct));
     [HttpPost("assessments/{id:long}/appeals"), Authorize(Roles = "player,Player")]
