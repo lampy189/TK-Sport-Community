@@ -43,11 +43,6 @@ public sealed partial class TicketAftercareService(ITicketAftercareRepository re
     private async Task Eligibility(long playerId, Session session, long except)
     {
         Require(await repository.EligibilityPlayersExistsAsync(playerId), "Tài khoản người chơi không còn hoạt động.");
-        if (!string.IsNullOrWhiteSpace(session.Band) && !await repository.EligibilitySessionExceptionsExistsAsync(playerId, session))
-        {
-            var profile = await repository.EligibilityPlayerSportProfilesAsync(playerId, session);
-            Require(profile?.CurrentScore != null && !string.IsNullOrWhiteSpace(profile.CurrentBand) && profile.RatingStatus?.ToLowerInvariant()is not ("unrated" or "pendingsurvey") && string.Equals(profile.CurrentBand.Trim(), session.Band.Trim(), StringComparison.OrdinalIgnoreCase), "Người chơi không đáp ứng trình độ của buổi mới.");
-        }
 
         Require(!await repository.EligibilityTicketsExistsAsync(playerId, session, except, Now), "Người chơi đã có vé hoặc giữ chỗ trùng giờ.");
     }
@@ -248,6 +243,8 @@ public sealed partial class TicketAftercareService(ITicketAftercareRepository re
             TicketCode = $"TK-{Guid.NewGuid():N}"};
         repository.AddTickets(replacement);
         await repository.SaveAsync();
+        if (await repository.HasAssessmentRequestAsync(t.Id))
+            repository.AddAuditLogs(new AuditLog { ActorId = change.RequestedBy, Action = "assessment_requested", EntityType = "Ticket", EntityId = replacement.Id });
         foreach (var part in TicketAftercareRules.Split(funds, target.PriceVnd))
         {
             if (part.Transfer > 0)

@@ -1,18 +1,4 @@
 namespace TKSC.Application.DTOs.Persistence;
-public sealed record SkillExceptionSummary
-{
-    public long Id { get; init; } = default!;
-    public long SessionId { get; init; } = default!;
-    public long PlayerId { get; init; } = default!;
-    public string Player { get; init; } = default!;
-    public string? Reason { get; init; } = default!;
-    public global::System.Nullable<long> ApprovedBy { get; init; } = default!;
-    public global::System.DateOnly SessionDate { get; init; } = default!;
-    public string Sport { get; init; } = default!;
-    public string? SessionBand { get; init; } = default!;
-    public string? CurrentBand { get; init; } = default!;
-}
-
 public sealed record SkillAppealSummary
 {
     public long Id { get; init; } = default!;

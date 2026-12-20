@@ -3,12 +3,13 @@ export const roleHomeConfig = {
   guest: {
     label: "Khách",
     // Public home content lives in GuestHome; only the existing workspace is listed here.
-    modules: ["Lịch social"],
+    modules: ["Đặt sân", "Xé vé"],
   },
   player: {
     label: "Người chơi",
     modules: [
-      "Lịch social",
+      "Đặt sân",
+      "Xé vé",
       "Cửa hàng",
       "Vé của tôi",
       "Cộng đồng",
@@ -22,7 +23,7 @@ export const roleHomeConfig = {
       "Theo dõi buổi được phân công, ghi nhận điểm danh và đánh giá kỹ năng người chơi.",
     action: "Xem phân công",
     section: "Bàn làm việc trọng tài",
-    modules: ["Ca của tôi", "Điểm danh", "Đánh giá kỹ năng", "Ngoại lệ trình độ", "Khiếu nại đánh giá", "Vật tư buổi chơi"],
+    modules: ["Ca của tôi", "Điểm danh", "Đánh giá kỹ năng", "Khiếu nại đánh giá", "Vật tư buổi chơi"],
     stats: [
       ["02", "Buổi được phân công"],
       ["16", "Người chơi dự kiến"],
@@ -42,7 +43,7 @@ export const roleHomeConfig = {
       "Không gian làm việc cho bán hàng tại quầy, kho, kiểm tra thanh toán và đối soát ca.",
     action: "Mở công việc trong ca",
     section: "Công việc trong ca",
-    modules: ["Ca của tôi", "Bán hàng", "Xử lý đơn hàng", "Kho & vật tư", "Ngoại lệ vận hành", "Sự cố", "Báo cáo tổng hợp"],
+    modules: ["Ca của tôi", "Bán vé tại quầy", "Bán hàng", "Xử lý đơn hàng", "Kho & vật tư", "Ngoại lệ vận hành", "Sự cố", "Báo cáo tổng hợp"],
     stats: [
       ["08", "Đơn trong ca"],
       ["03", "Thanh toán cần kiểm tra"],
@@ -73,7 +74,6 @@ export const roleHomeConfig = {
       "Chia ca",
       "Điểm danh",
       "Khiếu nại đánh giá",
-      "Ngoại lệ trình độ",
       "Ngoại lệ vận hành",
       "Sự cố",
       "Đổi & hoàn vé",

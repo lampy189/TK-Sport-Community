@@ -29,6 +29,8 @@ export default function InvitationsView({ user, onPayment, onSelectSession }) {
     document.addEventListener('visibilitychange', refresh);
     return () => { active = false; clearInterval(timer); window.removeEventListener('focus', refresh); document.removeEventListener('visibilitychange', refresh); };
   }, [reload]);
+  const [assessmentRequests, setAssessmentRequests] = useState({});
+
   async function reply(item, accept) {
     setBusy(item.id); setError('');
     try {
@@ -37,7 +39,7 @@ export default function InvitationsView({ user, onPayment, onSelectSession }) {
         window.location.assign(`${window.location.pathname}?view=invitations`);
         return;
       }
-      await invitationClient.reply(item.id, accept);
+      await invitationClient.reply(item.id, accept, accept && Boolean(assessmentRequests[item.id]));
       setReload(value => value + 1);
     } catch (e) { setError(e.message); }
     finally { setBusy(null); }
@@ -59,7 +61,7 @@ export default function InvitationsView({ user, onPayment, onSelectSession }) {
         {state === 'pending' && <p>Hạn trả lời: {new Date(item.expiresAt).toLocaleString('vi-VN')}</p>}
         {state === 'accepted' && <p>{paymentExpired ? 'Đã hết hạn giữ chỗ' : ({ pending: 'Chờ thanh toán', paid: 'Đã thanh toán', cancelled: 'Đã hủy', expired: 'Hết hạn thanh toán', review_required: 'Cần đối soát' }[String(item.paymentStatus).toLowerCase()] || item.paymentStatus)}{item.paymentDeadline && !paymentExpired && ` · hạn ${new Date(item.paymentDeadline).toLocaleString('vi-VN')}`}</p>}
         <div className="invite-actions">
-          {received && state === 'pending' && <><button className="invite-primary" disabled={busy !== null} onClick={() => reply(item, true)}>{busy === item.id ? 'Đang xử lý…' : needsCenter ? 'Chuyển cơ sở để nhận lời' : 'Nhận lời và giữ chỗ'}</button><button disabled={busy !== null} onClick={() => reply(item, false)}>Từ chối</button></>}
+          {received && state === 'pending' && <><label><input type="checkbox" checked={Boolean(assessmentRequests[item.id])} disabled={busy !== null} onChange={event => setAssessmentRequests(current => ({ ...current, [item.id]: event.target.checked }))} /> Tôi muốn được trọng tài chấm trình</label><button className="invite-primary" disabled={busy !== null} onClick={() => reply(item, true)}>{busy === item.id ? 'Đang xử lý…' : needsCenter ? 'Chuyển cơ sở để nhận lời' : 'Nhận lời và giữ chỗ'}</button><button disabled={busy !== null} onClick={() => reply(item, false)}>Từ chối</button></>}
           {invitationPayable(item, userId, now) && <button onClick={() => onPayment(item.orderId)}>{item.payerUserId === item.inviterUserId ? "Thanh toán hộ" : "Thanh toán"}</button>}
           {!needsCenter && <button onClick={() => onSelectSession(item.sessionId)}>Xem buổi chơi</button>}
         </div>

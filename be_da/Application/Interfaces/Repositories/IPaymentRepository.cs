@@ -25,5 +25,6 @@ public interface IPaymentRepository
     Task<CheckInContext?> GetCheckInContextAsync(string code, long actorId);
     Task<bool> HasPendingChangeAsync(long ticketId);
     Task<IReadOnlyList<TicketFundingSummary>> GetFundingAsync(long ticketId);
+    Task QueueAssessmentRequestsAsync(long orderId) => Task.CompletedTask;
     Task SaveAsync();
 }

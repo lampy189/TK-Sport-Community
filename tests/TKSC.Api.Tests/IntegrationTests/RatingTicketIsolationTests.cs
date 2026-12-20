@@ -128,6 +128,7 @@ public class RatingTicketIsolationTests
         });
         db.Payments.Add(new Payment
             { Id = 1, Order = order, PayerId = 9, AmountVnd = 100, Status = paymentStatus, ReferenceCode = "PAYMENT", Method = "test" });
+        db.AuditLogs.Add(new AuditLog { EntityType = "Ticket", EntityId = 1, Action = "assessment_requested" });
         db.TicketFunding.Add(new TicketFunding { Id = 1, TicketId = 2, PaymentId = 1, AmountVnd = 100 });
         await db.SaveChangesAsync();
         return db;
@@ -147,7 +148,9 @@ public class RatingTicketIsolationTests
         Assert.False(funding.Retired);
         Assert.Empty(await db.Refunds.ToListAsync());
         Assert.Empty(await db.Notifications.ToListAsync());
-        Assert.False(await db.AuditLogs.AnyAsync(a => a.EntityType == "Ticket"));
+        var consent = Assert.Single(await db.AuditLogs.Where(a => a.EntityType == "Ticket").ToListAsync());
+        Assert.Equal("assessment_requested", consent.Action);
+        Assert.Equal(1, consent.EntityId);
     }
 }
 

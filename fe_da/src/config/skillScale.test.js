@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { bookingSkillRange, formatSkillScore, skillBandFromScore, skillRange, skillScore, skillTitle } from './skillScale.js';
+import { sessionAverageSkill, formatSkillScore, skillBandFromScore, skillRange, skillScore, skillTitle } from './skillScale.js';
 
 test('the ten-point display agrees with stored bands at all boundaries', () => {
   const boundaries = [[0, 1, 'B1'], [19, 2, 'B1'], [20, 3, 'B2'], [39, 4, 'B2'], [40, 5, 'B3'], [59, 6, 'B3'],
@@ -14,11 +14,9 @@ test('the ten-point display agrees with stored bands at all boundaries', () => {
   assert.equal(skillTitle('Unrated'), 'Chưa xếp hạng');
 });
 
-test('booking shows one adjacent level on either side and supports old numeric targets', () => {
-  const intermediate = 'Trung bình · Nhận Yếu, Trung bình, Trung bình khá';
-  for (const target of ['B2', 'P2', '3', '4']) {
-    assert.equal(bookingSkillRange(target), intermediate);
-  }
-  assert.equal(bookingSkillRange('B1'), 'Yếu · Nhận Yếu, Trung bình');
-  assert.equal(bookingSkillRange('10'), 'Tốt · Nhận Khá, Tốt');
+test('session skill averages distinguish missing scores and preserve zero', () => {
+  assert.equal(sessionAverageSkill(null), 'Chưa có điểm trung bình');
+  assert.equal(sessionAverageSkill(0), 'Trình độ trung bình: Yếu (1/10)');
+  assert.equal(sessionAverageSkill(37), 'Trình độ trung bình: Trung bình (4/10)');
+  assert.equal(sessionAverageSkill(62.5), 'Trình độ trung bình: Khá (7/10)');
 });

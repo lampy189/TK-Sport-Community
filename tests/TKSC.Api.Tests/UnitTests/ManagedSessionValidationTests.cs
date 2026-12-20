@@ -21,7 +21,7 @@ public sealed class ManagedSessionValidationTests
     [InlineData(1, 1, 1, 0, 0, 0, false)]
     [InlineData(1, 1, 1, 9, 0, 0, false)]
     [InlineData(1, 1, 1, 8, -1, 0, false)]
-    [InlineData(1, 1, 1, 8, 0, 101, false)]
+    [InlineData(1, 1, 1, 8, 0, 101, true)]
     public void Mvc_validation_accepts_valid_requests_and_rejects_invalid_fields(
         long sport, long court, long slot, short capacity, int price, int bandLength, bool valid)
     {

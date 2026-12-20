@@ -1,4 +1,4 @@
-import { bookingSkillRange, skillTitle } from "../config/skillScale";
+import { sessionAverageSkill, skillTitle } from "../config/skillScale";
 import PaginatedList from './ui/PaginatedList';
 import { useState, useEffect } from 'react';
 import {
@@ -72,7 +72,7 @@ export function ChatMessageContent({ content }) {
               borderRadius: '999px'
             }}
           >
-            {bookingSkillRange(session.band.replace(/^Band\s+/i, ""), session.band)}
+            Mọi trình độ
           </span>
         </div>
 
@@ -431,7 +431,7 @@ export function PickSessionToInviteModal({ friendName, friendPlayerId, onSelectS
                           {isBadminton ? 'Cầu lông' : 'Pickleball'} · {s.courtName}
                         </strong>
                         <span className="comm-status-pill confirmed">
-                          {bookingSkillRange(s.band)}
+                          {sessionAverageSkill(s.averageSkillScore)}
                         </span>
                       </div>
                       <div style={{ fontSize: '12px', color: '#4d5d53' }}>

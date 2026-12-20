@@ -14,11 +14,6 @@ public sealed class SkillReviewAuthorizationTests
     [InlineData("Owner", "appeals/1/decision")]
     [InlineData("SystemAdmin", "appeals/1/decision")]
     [InlineData("Manager", "appeals/1/review")]
-    [InlineData("Player", "exceptions/1/decision")]
-    [InlineData("Staff", "exceptions/1/decision")]
-    [InlineData("Owner", "exceptions/1/decision")]
-    [InlineData("SystemAdmin", "exceptions/1/decision")]
-    [InlineData("Referee", "sessions/1/exceptions")]
     [InlineData("Manager", "assessments/1/appeals")]
     public async Task WrongRolesCannotSubmitReviewOrDecide(string role, string path)
     {
@@ -29,10 +24,8 @@ public sealed class SkillReviewAuthorizationTests
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
     [Theory]
-    [InlineData("Player", "sessions/1/exceptions")]
     [InlineData("Player", "assessments/1/appeals")]
     [InlineData("Referee", "appeals/1/review")]
-    [InlineData("Referee", "exceptions/1/decision")]
     [InlineData("Manager", "appeals/1/decision")]
     public async Task AuthorizedMutationsStillRequireCsrf(string role, string path)
     {
@@ -44,6 +37,18 @@ public sealed class SkillReviewAuthorizationTests
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
     [Theory]
+    [InlineData("sessions/1/exceptions")]
+    [InlineData("exceptions/1/decision")]
+    public async Task SkillExceptionRoutesAreRetired(string path)
+    {
+        await using var app = new SkillAuthorizationApp();
+        using var client = app.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
+        client.DefaultRequestHeaders.Add("Test-Role", "Player");
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/api/v1/skill-reviews/exceptions")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync($"/api/v1/skill-reviews/{path}", new { reason = "legacy" })).StatusCode);
+    }
+
+    [Theory]
     [InlineData("Staff")]
     [InlineData("Owner")]
     [InlineData("SystemAdmin")]
@@ -52,7 +57,6 @@ public sealed class SkillReviewAuthorizationTests
         await using var app = new SkillAuthorizationApp();
         using var client = app.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
         client.DefaultRequestHeaders.Add("Test-Role", role);
-        foreach (var path in new[] { "appeals", "exceptions" })
-            Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync($"/api/v1/skill-reviews/{path}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/v1/skill-reviews/appeals")).StatusCode);
     }
 }

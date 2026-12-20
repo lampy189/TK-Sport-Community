@@ -94,7 +94,7 @@ public sealed class SqlZaloStore(IConfiguration config)
         var value = await cmd.ExecuteScalarAsync(ct); return value is null or DBNull ? null : Convert.ToInt64(value);
     }
     // Only provision a channel identity after explicit booking confirmation. No website login is issued.
-    public async Task<long> EnsurePlayerAsync(SqlConnection c, ZaloWork work, string name, long sport, int score, CancellationToken ct)
+    public async Task<long> EnsurePlayerAsync(SqlConnection c, ZaloWork work, string name, long sport, int? score, CancellationToken ct)
     {
         if (score is <0 or >100 || string.IsNullOrWhiteSpace(name) || name.Length>100) throw new ArgumentException("Hồ sơ tự khai không hợp lệ.");
         var alias = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"zalo:{work.CustomerId}"))).ToLowerInvariant()+"@zalo.invalid";
@@ -112,15 +112,15 @@ public sealed class SqlZaloStore(IConfiguration config)
             IF NOT EXISTS(SELECT 1 FROM dbo.users WHERE id=@user AND LOWER(status)='active' AND deleted_at IS NULL)
                 THROW 51002,'Channel identity unavailable',1;
             DECLARE @player bigint=(SELECT id FROM dbo.players WHERE user_id=@user);
-            IF NOT EXISTS(SELECT 1 FROM dbo.player_sport_profiles WITH(UPDLOCK,HOLDLOCK) WHERE player_id=@player AND sport_id=@sport)
+            IF @score IS NOT NULL AND NOT EXISTS(SELECT 1 FROM dbo.player_sport_profiles WITH(UPDLOCK,HOLDLOCK) WHERE player_id=@player AND sport_id=@sport)
                 INSERT dbo.player_sport_profiles(player_id,sport_id,current_score,current_band,rating_status)
                     VALUES(@player,@sport,@score,@band,'ZaloSelfDeclared');
-            IF NOT EXISTS(SELECT 1 FROM dbo.zalo_skill_declarations WHERE customer_id=@customer AND sport_id=@sport AND source_message_id=@msg)
+            IF @score IS NOT NULL AND NOT EXISTS(SELECT 1 FROM dbo.zalo_skill_declarations WHERE customer_id=@customer AND sport_id=@sport AND source_message_id=@msg)
                 INSERT dbo.zalo_skill_declarations(customer_id,sport_id,declared_level,mapped_band,source_message_id)
                     VALUES(@customer,@sport,@declaration,@band,@msg);
             COMMIT; SELECT @user;
             """,("@customer",work.CustomerId),("@alias",alias),("@name",name),("@sport",sport),
-            ("@score",score),("@band",Band(score)),("@declaration",$"Tự khai {score}/100; không phải đánh giá trọng tài"),("@msg",work.MessageId));
+            ("@score",score),("@band",score.HasValue ? Band(score.Value) : null),("@declaration",$"Tự khai {score}/100; không phải đánh giá trọng tài"),("@msg",work.MessageId));
         return Convert.ToInt64(await cmd.ExecuteScalarAsync(ct));
     }
     public static string Band(int score) => score switch { <20=>"B1",<40=>"B2",<60=>"B3",<80=>"B4",_=>"B5" };
