@@ -1,14 +1,17 @@
 {
   "config": {
     "argv": [
-      "/Users/mdtran/Developer/.tools/tksc/node-v24.22.2-darwin-arm64/bin/node",
-      "/Users/mdtran/Developer/TK-Sport-Community/fe_da/node_modules/.bin/playwright",
+      "D:\\code\\nodejs\\node.exe",
+      "D:\\code\\DoAn\\fe_da\\node_modules\\@playwright\\test\\cli.js",
       "test",
       "--config",
-      "tests/duc/playwright.config.js"
+      "tests/duc/playwright.config.js",
+      "--grep",
+      "exception:|venue:|hub:|player report:|reply:|refund decision:|refund payout:|refund verification:|exchange settlement:|refund approval:|appeal:|mobile: hub",
+      "--list"
     ],
-    "configFile": "/Users/mdtran/Developer/TK-Sport-Community/fe_da/tests/duc/playwright.config.js",
-    "rootDir": "/Users/mdtran/Developer/TK-Sport-Community/fe_da/tests/duc",
+    "configFile": "D:\\code\\DoAn\\fe_da\\tests\\duc\\playwright.config.js",
+    "rootDir": "D:/code/DoAn/fe_da/tests/duc",
     "failOnFlakyTests": false,
     "forbidOnly": false,
     "fullyParallel": false,
@@ -18,21 +21,17 @@
     "grep": {},
     "grepInvert": null,
     "maxFailures": 0,
-    "metadata": {
-      "actualWorkers": 1
-    },
+    "metadata": {},
     "preserveOutput": "always",
     "projects": [
       {
-        "outputDir": "/Users/mdtran/Developer/TK-Sport-Community/fe_da/test-results/duc",
+        "outputDir": "D:/code/DoAn/fe_da/test-results/duc",
         "repeatEach": 1,
         "retries": 0,
-        "metadata": {
-          "actualWorkers": 1
-        },
+        "metadata": {},
         "id": "",
         "name": "",
-        "testDir": "/Users/mdtran/Developer/TK-Sport-Community/fe_da/tests/duc",
+        "testDir": "D:/code/DoAn/fe_da/tests/duc",
         "testIgnore": [],
         "testMatch": [
           "**/*.spec.js"
@@ -44,15 +43,13 @@
       {
         "grep": {},
         "grepInvert": null,
-        "outputDir": "/Users/mdtran/Developer/TK-Sport-Community/fe_da/test-results/duc",
+        "outputDir": "D:\\code\\DoAn\\fe_da\\test-results\\duc",
         "repeatEach": 1,
         "retries": 0,
-        "metadata": {
-          "actualWorkers": 1
-        },
+        "metadata": {},
         "name": "",
-        "testDir": "/Users/mdtran/Developer/TK-Sport-Community/fe_da/tests/duc",
-        "snapshotDir": "/Users/mdtran/Developer/TK-Sport-Community/fe_da/tests/duc",
+        "testDir": "D:\\code\\DoAn\\fe_da\\tests\\duc",
+        "snapshotDir": "D:\\code\\DoAn\\fe_da\\tests\\duc",
         "testIgnore": [],
         "testMatch": "**/*.spec.js",
         "timeout": 30000,
@@ -97,7 +94,7 @@
       "command": "npm run dev -- --host 127.0.0.1",
       "url": "http://127.0.0.1:5173",
       "reuseExistingServer": true,
-      "cwd": "/Users/mdtran/Developer/TK-Sport-Community/fe_da/"
+      "cwd": "D:\\code\\DoAn\\fe_da\\"
     }
   },
   "suites": [
@@ -118,27 +115,13 @@
               "expectedStatus": "passed",
               "projectId": "",
               "projectName": "",
-              "results": [
-                {
-                  "workerIndex": 0,
-                  "parallelIndex": 0,
-                  "status": "passed",
-                  "duration": 458,
-                  "errors": [],
-                  "stdout": [],
-                  "stderr": [],
-                  "retry": 0,
-                  "startTime": "2026-11-09T09:22:51.149Z",
-                  "annotations": [],
-                  "attachments": []
-                }
-              ],
-              "status": "expected"
+              "results": [],
+              "status": "skipped"
             }
           ],
           "id": "500e814c046e2132c6e8-b6fd2850ba260a856d70",
           "file": "workflows.spec.js",
-          "line": 30,
+          "line": 34,
           "column": 1
         },
         {
@@ -152,27 +135,13 @@
               "expectedStatus": "passed",
               "projectId": "",
               "projectName": "",
-              "results": [
-                {
-                  "workerIndex": 0,
-                  "parallelIndex": 0,
-                  "status": "passed",
-                  "duration": 705,
-                  "errors": [],
-                  "stdout": [],
-                  "stderr": [],
-                  "retry": 0,
-                  "startTime": "2026-11-09T09:22:52.134Z",
-                  "annotations": [],
-                  "attachments": []
-                }
-              ],
-              "status": "expected"
+              "results": [],
+              "status": "skipped"
             }
           ],
           "id": "500e814c046e2132c6e8-4ac4cd0083560d1d6219",
           "file": "workflows.spec.js",
-          "line": 41,
+          "line": 45,
           "column": 2
         },
         {
@@ -186,27 +155,13 @@
               "expectedStatus": "passed",
               "projectId": "",
               "projectName": "",
-              "results": [
-                {
-                  "workerIndex": 0,
-                  "parallelIndex": 0,
-                  "status": "passed",
-                  "duration": 518,
-                  "errors": [],
-                  "stdout": [],
-                  "stderr": [],
-                  "retry": 0,
-                  "startTime": "2026-11-09T09:22:52.872Z",
-                  "annotations": [],
-                  "attachments": []
-                }
-              ],
-              "status": "expected"
+              "results": [],
+              "status": "skipped"
             }
           ],
           "id": "500e814c046e2132c6e8-575979f04fbae9eaca92",
           "file": "workflows.spec.js",
-          "line": 41,
+          "line": 45,
           "column": 2
         },
         {
@@ -220,27 +175,13 @@
               "expectedStatus": "passed",
               "projectId": "",
               "projectName": "",
-              "results": [
-                {
-                  "workerIndex": 0,
-                  "parallelIndex": 0,
-                  "status": "passed",
-                  "duration": 565,
-                  "errors": [],
-                  "stdout": [],
-                  "stderr": [],
-                  "retry": 0,
-                  "startTime": "2026-11-09T09:22:53.409Z",
-                  "annotations": [],
-                  "attachments": []
-                }
-              ],
-              "status": "expected"
+              "results": [],
+              "status": "skipped"
             }
           ],
           "id": "500e814c046e2132c6e8-5e708d1fb0364a860442",
           "file": "workflows.spec.js",
-          "line": 49,
+          "line": 53,
           "column": 1
         },
         {
@@ -254,27 +195,13 @@
               "expectedStatus": "passed",
               "projectId": "",
               "projectName": "",
-              "results": [
-                {
-                  "workerIndex": 0,
-                  "parallelIndex": 0,
-                  "status": "passed",
-                  "duration": 418,
-                  "errors": [],
-                  "stdout": [],
-                  "stderr": [],
-                  "retry": 0,
-                  "startTime": "2026-11-09T09:22:53.984Z",
-                  "annotations": [],
-                  "attachments": []
-                }
-              ],
-              "status": "expected"
+              "results": [],
+              "status": "skipped"
             }
           ],
           "id": "500e814c046e2132c6e8-65f64d510d50ab604041",
           "file": "workflows.spec.js",
-          "line": 56,
+          "line": 60,
           "column": 1
         },
         {
@@ -288,27 +215,13 @@
               "expectedStatus": "passed",
               "projectId": "",
               "projectName": "",
-              "results": [
-                {
-                  "workerIndex": 0,
-                  "parallelIndex": 0,
-                  "status": "passed",
-                  "duration": 450,
-                  "errors": [],
-                  "stdout": [],
-                  "stderr": [],
-                  "retry": 0,
-                  "startTime": "2026-11-09T09:22:54.411Z",
-                  "annotations": [],
-                  "attachments": []
-                }
-              ],
-              "status": "expected"
+              "results": [],
+              "status": "skipped"
             }
           ],
           "id": "500e814c046e2132c6e8-8700984b999cfce9c563",
           "file": "workflows.spec.js",
-          "line": 69,
+          "line": 73,
           "column": 2
         },
         {
@@ -322,27 +235,13 @@
               "expectedStatus": "passed",
               "projectId": "",
               "projectName": "",
-              "results": [
-                {
-                  "workerIndex": 0,
-                  "parallelIndex": 0,
-                  "status": "passed",
-                  "duration": 454,
-                  "errors": [],
-                  "stdout": [],
-                  "stderr": [],
-                  "retry": 0,
-                  "startTime": "2026-11-09T09:22:54.869Z",
-                  "annotations": [],
-                  "attachments": []
-                }
-              ],
-              "status": "expected"
+              "results": [],
+              "status": "skipped"
             }
           ],
           "id": "500e814c046e2132c6e8-505f0e542814dd97c4b9",
           "file": "workflows.spec.js",
-          "line": 69,
+          "line": 73,
           "column": 2
         },
         {
@@ -356,27 +255,13 @@
               "expectedStatus": "passed",
               "projectId": "",
               "projectName": "",
-              "results": [
-                {
-                  "workerIndex": 0,
-                  "parallelIndex": 0,
-                  "status": "passed",
-                  "duration": 415,
-                  "errors": [],
-                  "stdout": [],
-                  "stderr": [],
-                  "retry": 0,
-                  "startTime": "2026-11-09T09:22:55.330Z",
-                  "annotations": [],
-                  "attachments": []
-                }
-              ],
-              "status": "expected"
+              "results": [],
+              "status": "skipped"
             }
           ],
           "id": "500e814c046e2132c6e8-4e37212b8dc4ce2a396c",
           "file": "workflows.spec.js",
-          "line": 78,
+          "line": 82,
           "column": 1
         },
         {
@@ -390,27 +275,13 @@
               "expectedStatus": "passed",
               "projectId": "",
               "projectName": "",
-              "results": [
-                {
-                  "workerIndex": 0,
-                  "parallelIndex": 0,
-                  "status": "passed",
-                  "duration": 256,
-                  "errors": [],
-                  "stdout": [],
-                  "stderr": [],
-                  "retry": 0,
-                  "startTime": "2026-11-09T09:22:55.753Z",
-                  "annotations": [],
-                  "attachments": []
-                }
-              ],
-              "status": "expected"
+              "results": [],
+              "status": "skipped"
             }
           ],
           "id": "500e814c046e2132c6e8-ec987347d751d455ab5f",
           "file": "workflows.spec.js",
-          "line": 83,
+          "line": 87,
           "column": 1
         },
         {
@@ -424,27 +295,13 @@
               "expectedStatus": "passed",
               "projectId": "",
               "projectName": "",
-              "results": [
-                {
-                  "workerIndex": 0,
-                  "parallelIndex": 0,
-                  "status": "passed",
-                  "duration": 287,
-                  "errors": [],
-                  "stdout": [],
-                  "stderr": [],
-                  "retry": 0,
-                  "startTime": "2026-11-09T09:22:56.019Z",
-                  "annotations": [],
-                  "attachments": []
-                }
-              ],
-              "status": "expected"
+              "results": [],
+              "status": "skipped"
             }
           ],
           "id": "500e814c046e2132c6e8-00378997807372d97264",
           "file": "workflows.spec.js",
-          "line": 86,
+          "line": 90,
           "column": 1
         },
         {
@@ -458,27 +315,13 @@
               "expectedStatus": "passed",
               "projectId": "",
               "projectName": "",
-              "results": [
-                {
-                  "workerIndex": 0,
-                  "parallelIndex": 0,
-                  "status": "passed",
-                  "duration": 620,
-                  "errors": [],
-                  "stdout": [],
-                  "stderr": [],
-                  "retry": 0,
-                  "startTime": "2026-11-09T09:22:56.319Z",
-                  "annotations": [],
-                  "attachments": []
-                }
-              ],
-              "status": "expected"
+              "results": [],
+              "status": "skipped"
             }
           ],
           "id": "500e814c046e2132c6e8-693f89dae6e755778d65",
           "file": "workflows.spec.js",
-          "line": 90,
+          "line": 94,
           "column": 1
         },
         {
@@ -492,27 +335,13 @@
               "expectedStatus": "passed",
               "projectId": "",
               "projectName": "",
-              "results": [
-                {
-                  "workerIndex": 0,
-                  "parallelIndex": 0,
-                  "status": "passed",
-                  "duration": 542,
-                  "errors": [],
-                  "stdout": [],
-                  "stderr": [],
-                  "retry": 0,
-                  "startTime": "2026-11-09T09:22:56.947Z",
-                  "annotations": [],
-                  "attachments": []
-                }
-              ],
-              "status": "expected"
+              "results": [],
+              "status": "skipped"
             }
           ],
           "id": "500e814c046e2132c6e8-251ad04a0b29b5f15998",
           "file": "workflows.spec.js",
-          "line": 98,
+          "line": 102,
           "column": 1
         },
         {
@@ -526,27 +355,13 @@
               "expectedStatus": "passed",
               "projectId": "",
               "projectName": "",
-              "results": [
-                {
-                  "workerIndex": 0,
-                  "parallelIndex": 0,
-                  "status": "passed",
-                  "duration": 492,
-                  "errors": [],
-                  "stdout": [],
-                  "stderr": [],
-                  "retry": 0,
-                  "startTime": "2026-11-09T09:22:57.500Z",
-                  "annotations": [],
-                  "attachments": []
-                }
-              ],
-              "status": "expected"
+              "results": [],
+              "status": "skipped"
             }
           ],
           "id": "500e814c046e2132c6e8-4f29dcf716983c9cad7c",
           "file": "workflows.spec.js",
-          "line": 103,
+          "line": 107,
           "column": 1
         },
         {
@@ -560,27 +375,13 @@
               "expectedStatus": "passed",
               "projectId": "",
               "projectName": "",
-              "results": [
-                {
-                  "workerIndex": 0,
-                  "parallelIndex": 0,
-                  "status": "passed",
-                  "duration": 568,
-                  "errors": [],
-                  "stdout": [],
-                  "stderr": [],
-                  "retry": 0,
-                  "startTime": "2026-11-09T09:22:58.001Z",
-                  "annotations": [],
-                  "attachments": []
-                }
-              ],
-              "status": "expected"
+              "results": [],
+              "status": "skipped"
             }
           ],
           "id": "500e814c046e2132c6e8-bb15ba4e82e1d0c326ad",
           "file": "workflows.spec.js",
-          "line": 108,
+          "line": 112,
           "column": 1
         },
         {
@@ -594,31 +395,17 @@
               "expectedStatus": "passed",
               "projectId": "",
               "projectName": "",
-              "results": [
-                {
-                  "workerIndex": 0,
-                  "parallelIndex": 0,
-                  "status": "passed",
-                  "duration": 580,
-                  "errors": [],
-                  "stdout": [],
-                  "stderr": [],
-                  "retry": 0,
-                  "startTime": "2026-11-09T09:22:58.577Z",
-                  "annotations": [],
-                  "attachments": []
-                }
-              ],
-              "status": "expected"
+              "results": [],
+              "status": "skipped"
             }
           ],
           "id": "500e814c046e2132c6e8-79a51f71db218e8013da",
           "file": "workflows.spec.js",
-          "line": 114,
+          "line": 118,
           "column": 1
         },
         {
-          "title": "refund settlement: requires checked evidence and bank reference",
+          "title": "refund decision: requires reason and exact amount and recipient",
           "ok": true,
           "tags": [],
           "tests": [
@@ -628,27 +415,53 @@
               "expectedStatus": "passed",
               "projectId": "",
               "projectName": "",
-              "results": [
-                {
-                  "workerIndex": 0,
-                  "parallelIndex": 0,
-                  "status": "passed",
-                  "duration": 667,
-                  "errors": [],
-                  "stdout": [],
-                  "stderr": [],
-                  "retry": 0,
-                  "startTime": "2026-11-09T09:22:59.165Z",
-                  "annotations": [],
-                  "attachments": []
-                }
-              ],
-              "status": "expected"
+              "results": [],
+              "status": "skipped"
             }
           ],
-          "id": "500e814c046e2132c6e8-562db741a52e8ce75797",
+          "id": "500e814c046e2132c6e8-a4598b2f249329dec4d6",
           "file": "workflows.spec.js",
-          "line": 119,
+          "line": 123,
+          "column": 1
+        },
+        {
+          "title": "refund payout: requires actual transfer proof",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [],
+              "status": "skipped"
+            }
+          ],
+          "id": "500e814c046e2132c6e8-6baa462c20d45412c777",
+          "file": "workflows.spec.js",
+          "line": 129,
+          "column": 1
+        },
+        {
+          "title": "refund verification: checks saved proof without requesting another payout",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [],
+              "status": "skipped"
+            }
+          ],
+          "id": "500e814c046e2132c6e8-c9b9292e0ca9aacb44d2",
+          "file": "workflows.spec.js",
+          "line": 135,
           "column": 1
         },
         {
@@ -662,31 +475,17 @@
               "expectedStatus": "passed",
               "projectId": "",
               "projectName": "",
-              "results": [
-                {
-                  "workerIndex": 0,
-                  "parallelIndex": 0,
-                  "status": "passed",
-                  "duration": 753,
-                  "errors": [],
-                  "stdout": [],
-                  "stderr": [],
-                  "retry": 0,
-                  "startTime": "2026-11-09T09:22:59.840Z",
-                  "annotations": [],
-                  "attachments": []
-                }
-              ],
-              "status": "expected"
+              "results": [],
+              "status": "skipped"
             }
           ],
           "id": "500e814c046e2132c6e8-fae484bcee2eefa093a9",
           "file": "workflows.spec.js",
-          "line": 126,
+          "line": 140,
           "column": 1
         },
         {
-          "title": "settlement: API failure never shows completed payout",
+          "title": "refund approval: API failure preserves evidence",
           "ok": true,
           "tags": [],
           "tests": [
@@ -696,27 +495,13 @@
               "expectedStatus": "passed",
               "projectId": "",
               "projectName": "",
-              "results": [
-                {
-                  "workerIndex": 0,
-                  "parallelIndex": 0,
-                  "status": "passed",
-                  "duration": 646,
-                  "errors": [],
-                  "stdout": [],
-                  "stderr": [],
-                  "retry": 0,
-                  "startTime": "2026-11-09T09:23:00.600Z",
-                  "annotations": [],
-                  "attachments": []
-                }
-              ],
-              "status": "expected"
+              "results": [],
+              "status": "skipped"
             }
           ],
-          "id": "500e814c046e2132c6e8-4c78995ef94df570f592",
+          "id": "500e814c046e2132c6e8-705b35544b35c596b6d2",
           "file": "workflows.spec.js",
-          "line": 131,
+          "line": 145,
           "column": 1
         },
         {
@@ -730,27 +515,13 @@
               "expectedStatus": "passed",
               "projectId": "",
               "projectName": "",
-              "results": [
-                {
-                  "workerIndex": 0,
-                  "parallelIndex": 0,
-                  "status": "passed",
-                  "duration": 456,
-                  "errors": [],
-                  "stdout": [],
-                  "stderr": [],
-                  "retry": 0,
-                  "startTime": "2026-11-09T09:23:01.254Z",
-                  "annotations": [],
-                  "attachments": []
-                }
-              ],
-              "status": "expected"
+              "results": [],
+              "status": "skipped"
             }
           ],
           "id": "500e814c046e2132c6e8-c0c8c3380a551e371fd4",
           "file": "workflows.spec.js",
-          "line": 136,
+          "line": 148,
           "column": 1
         },
         {
@@ -764,27 +535,13 @@
               "expectedStatus": "passed",
               "projectId": "",
               "projectName": "",
-              "results": [
-                {
-                  "workerIndex": 0,
-                  "parallelIndex": 0,
-                  "status": "passed",
-                  "duration": 427,
-                  "errors": [],
-                  "stdout": [],
-                  "stderr": [],
-                  "retry": 0,
-                  "startTime": "2026-11-09T09:23:01.719Z",
-                  "annotations": [],
-                  "attachments": []
-                }
-              ],
-              "status": "expected"
+              "results": [],
+              "status": "skipped"
             }
           ],
           "id": "500e814c046e2132c6e8-8499f6fdf5c99edad20a",
           "file": "workflows.spec.js",
-          "line": 141,
+          "line": 153,
           "column": 1
         },
         {
@@ -798,27 +555,13 @@
               "expectedStatus": "passed",
               "projectId": "",
               "projectName": "",
-              "results": [
-                {
-                  "workerIndex": 0,
-                  "parallelIndex": 0,
-                  "status": "passed",
-                  "duration": 377,
-                  "errors": [],
-                  "stdout": [],
-                  "stderr": [],
-                  "retry": 0,
-                  "startTime": "2026-11-09T09:23:02.158Z",
-                  "annotations": [],
-                  "attachments": []
-                }
-              ],
-              "status": "expected"
+              "results": [],
+              "status": "skipped"
             }
           ],
           "id": "500e814c046e2132c6e8-2c0b23297254153f3df9",
           "file": "workflows.spec.js",
-          "line": 146,
+          "line": 158,
           "column": 1
         },
         {
@@ -832,27 +575,13 @@
               "expectedStatus": "passed",
               "projectId": "",
               "projectName": "",
-              "results": [
-                {
-                  "workerIndex": 0,
-                  "parallelIndex": 0,
-                  "status": "passed",
-                  "duration": 402,
-                  "errors": [],
-                  "stdout": [],
-                  "stderr": [],
-                  "retry": 0,
-                  "startTime": "2026-11-09T09:23:02.542Z",
-                  "annotations": [],
-                  "attachments": []
-                }
-              ],
-              "status": "expected"
+              "results": [],
+              "status": "skipped"
             }
           ],
           "id": "500e814c046e2132c6e8-d76e5dd2d8554db7368d",
           "file": "workflows.spec.js",
-          "line": 150,
+          "line": 162,
           "column": 1
         }
       ]
@@ -860,10 +589,10 @@
   ],
   "errors": [],
   "stats": {
-    "startTime": "2026-11-09T09:22:50.785Z",
-    "duration": 12333.172999999999,
-    "expected": 22,
-    "skipped": 0,
+    "startTime": "2026-12-18T09:58:14.389Z",
+    "duration": 157.58500000000004,
+    "expected": 0,
+    "skipped": 24,
     "unexpected": 0,
     "flaky": 0
   }
