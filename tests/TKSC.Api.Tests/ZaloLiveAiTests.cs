@@ -26,8 +26,8 @@ public sealed class ZaloLiveAiTests
         var ai=new OpenAiZaloIntentInterpreter(http,Options.Create(options),TimeProvider.System);
         var search=await ai.InterpretAsync("slot cầu lông hôm nay còn ko",new(),default);
         Assert.NotNull(search);Assert.Equal("search",search.Action);Assert.Equal("badminton",search.Sport);
-        var profile=await ai.InterpretAsync("Mình tên An, mình tự chấm 50 trên 100 điểm nhé",new(){LastReply="Bạn tên gì và tự chấm bao nhiêu trên thang 0–100?"},default);
-        Assert.NotNull(profile);Assert.Equal("profile",profile.Action);Assert.Equal(50,profile.Score);Assert.Contains("An",profile.Name!);
+        var profile=await ai.InterpretAsync("Mình tên An, mình tự chấm 6 trên 10 điểm nhé",new(){LastReply="Bạn tên gì và tự chấm bao nhiêu trên thang 1–10?"},default);
+        Assert.NotNull(profile);Assert.Equal("profile",profile.Action);Assert.Equal(6,profile.Score);Assert.Contains("An",profile.Name!);
     }
     private sealed class DiagnosticHandler : DelegatingHandler
     {

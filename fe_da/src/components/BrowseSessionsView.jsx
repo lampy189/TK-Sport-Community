@@ -1,3 +1,5 @@
+import CourtSlotBooking from "./CourtSlotBooking";
+import { bookingSkillRange } from "../config/skillScale";
 import { DEFAULT_TIME_SLOTS } from "../config/sessionTimeSlots";
 import PaginatedList from './ui/PaginatedList';
 import { useState, useEffect, useMemo } from "react";
@@ -126,6 +128,8 @@ function isSessionFull(s) {
 export function BrowseSessionsView({
   user,
   onSelectSession,
+  onPayment,
+  onLogin,
   onNavigate,
   initialSport = "ALL"
 }) {
@@ -141,7 +145,7 @@ export function BrowseSessionsView({
   // Filters state
   const [selectedSport, setSelectedSport] = useState(initialSport);
   const [selectedSessionType, setSelectedSessionType] = useState("ALL");
-  const [selectedDate, setSelectedDate] = useState("");
+  const [selectedDate, setSelectedDate] = useState(() => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date()));
   const [selectedSlot, setSelectedSlot] = useState("ALL");
   const [filterEligibleOnly, setFilterEligibleOnly] = useState(false);
 
@@ -186,6 +190,7 @@ export function BrowseSessionsView({
     }
   }
   function handleDateFilterChange(val) {
+    val = val || new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
     setSelectedDate(val);
     if (val) {
       setWeekMonday(getMondayOfWeek(parseLocalDate(val)));
@@ -395,6 +400,7 @@ export function BrowseSessionsView({
         </div>
       </section>
 
+      {selectedSessionType !== 'Remaining' && <CourtSlotBooking selectedDate={selectedDate} onDateChange={handleDateFilterChange} key={[selectedSport, selectedDate, selectedSlot].join('-')} sessions={sessions} loading={loading} error={error} user={user} onLogin={onLogin} onPayment={onPayment} onRefresh={loadSessions} />}
       {(selectedSessionType === 'ALL' || selectedSessionType === 'Remaining') && <LateEntryOffers sport={selectedSport} sessionIds={loading ? [] : displayedSessions.map(s => s.id)} showEmpty={selectedSessionType === "Remaining"} onSelectSession={onSelectSession} />}
       {selectedSessionType !== 'Remaining' && <>
       <div className="results-heading">
@@ -524,7 +530,7 @@ export function BrowseSessionsView({
                             const isPast = isSessionPastStart(s);
                             const isLocked = isFull || isPast;
                             const isBadminton = s.sportName === "Badminton";
-                            const bandLabel = s.band || "Tự do";
+                            const bandLabel = bookingSkillRange(s.band);
                             return <button type="button" key={s.id} disabled={isLocked} aria-disabled={isLocked} className={["timetable-event", isLocked ? "is-locked" : isBadminton ? "is-badminton" : "is-pickleball"].filter(Boolean).join(" ")} onClick={() => {
                               if (!isLocked) onSelectSession(s.id);
                             }} title={isPast ? "Buổi chơi đã qua thời điểm bắt đầu (Đã khóa)" : isFull ? "Buổi chơi đã đủ người (Đã khóa)" : `Xem chi tiết: ${getSessionTitle(s)} (${s.courtName})`}>
@@ -534,7 +540,7 @@ export function BrowseSessionsView({
                                             {isBadminton ? "Cầu lông" : "Pickleball"}{" "}
                                             - {bandLabel}
                                           </span>
-                                          {!isLocked && s.isEligibleSuggestion === true && <Sparkles size={13} className="timetable-eligible-icon" aria-label="Phù hợp trình độ" />}
+                                          {!isLocked && s.band && s.isEligibleSuggestion === true && <Sparkles size={13} className="timetable-eligible-icon" aria-label="Đủ điều kiện trình độ" />}
                                         </div>
                                         <div className="timetable-event-meta">
                                           <MapPin size={12} />
@@ -580,7 +586,7 @@ export function BrowseSessionsView({
             </button>} /> : <div className="session-list">
           <PaginatedList items={openListSessions}>{s => {
             const availableSlots = s.availableSlots ?? s.capacity - s.occupiedPlaces;
-            const bandLabel = s.band === "B1" ? "Mới chơi / B1" : s.band === "B2" ? "Trung bình / B2" : s.band === "B3" ? "Khá / B3" : s.band || "Tự do";
+            const bandLabel = bookingSkillRange(s.band);
             return (
               <article className="session-card session-list-row" key={s.id}>
                 <SessionCourtPhoto session={s} />
@@ -591,7 +597,7 @@ export function BrowseSessionsView({
                     <li><Clock size={16} aria-hidden="true" /> <span><strong>{s.timeLabel || `${s.startTime} - ${s.endTime}`}</strong> · {formatSessionDate(s.sessionDate)}</span></li>
                     <li><Users size={16} aria-hidden="true" /> <span>{bandLabel}</span></li>
                   </ul>
-                  {s.isEligibleSuggestion === true && <span className="session-match">
+                  {s.band && s.isEligibleSuggestion === true && <span className="session-match">
                     <Sparkles size={14} aria-hidden="true" /> Phù hợp trình độ của bạn
                   </span>}
                 </div>

@@ -24,13 +24,26 @@ public sealed class PaymentService(IPaymentRepository repository, IPaymentGatewa
             OwnOrder(order, userId);
             var now = clock.GetUtcNow();
             var ticket = order!.Tickets.SingleOrDefault(t => t.Id == ticketId) ?? throw new PaymentException(404, "Không tìm thấy vé.");
-            if (await repository.HasPendingChangeAsync(ticketId))
-                throw new PaymentException(409, "Hãy rút yêu cầu đổi trước khi hủy vé.");
             var status = ticket.Status.ToLowerInvariant();
             if (status == "cancelled")
                 throw new PaymentException(409, "Vé đã được hủy trước đó.");
-            if (status == "checkedin" || ticket.CheckedInBy is not null)
-                throw new PaymentException(409, "Vé đã check-in, không thể hủy.");
+            var wholeCourt = WholeCourtBooking.IsOrder(order.OrderCode);
+            var cancelling = wholeCourt ? order.Tickets.Where(t => !t.Status.Equals("cancelled", StringComparison.OrdinalIgnoreCase)).ToList() : [ticket];
+            foreach (var seat in cancelling)
+            {
+                if (wholeCourt)
+                {
+                    var slot = await repository.GetTicketCancelContextAsync(seat.Id) ?? throw new PaymentException(409, "Không tìm thấy giờ thuê sân.");
+                    var slotStart = new DateTimeOffset(slot.SessionDate.ToDateTime(slot.StartTime), VenueOffset);
+                    if (slotStart < start) start = slotStart;
+                }
+                if (await repository.HasPendingChangeAsync(seat.Id))
+                    throw new PaymentException(409, "Hãy rút yêu cầu đổi trước khi hủy vé.");
+                if (seat.Status.Equals("checkedin", StringComparison.OrdinalIgnoreCase) || seat.CheckedInBy is not null)
+                    throw new PaymentException(409, "Đã có người check-in, không thể hủy vé hoặc đơn bao sân.");
+                if (seat.Status.ToLowerInvariant() is not ("confirmed" or "reserved" or "pending"))
+                    throw new PaymentException(409, "Vé không còn đủ điều kiện hủy.");
+            }
             if (start <= now)
                 throw new PaymentException(409, "Buổi chơi đã bắt đầu, không thể hủy vé.");
             var orderStatus = order.Status.ToLowerInvariant();
@@ -45,23 +58,27 @@ public sealed class PaymentService(IPaymentRepository repository, IPaymentGatewa
             {
                 if (start - now < PaidCancelWindow)
                     throw new PaymentException(409, "Chỉ hủy được vé đã thanh toán trước giờ chơi ít nhất 12 giờ.");
-                var funds = await repository.GetFundingAsync(ticket.Id);
-                if (funds.Count == 0 && ticket.AmountVnd > 0)
+                var refunds = new List<Refund>();
+                foreach (var seat in cancelling)
                 {
-                    var payment = order.Payments.Where(p => p.Status == "paid").OrderByDescending(p => p.Id).FirstOrDefault() ?? throw new PaymentException(409, "Không tìm thấy nguồn tiền của vé.");
-                    funds = [new TicketFundingSummary(payment.Id, ticket.AmountVnd)];
+                    var funds = await repository.GetFundingAsync(seat.Id);
+                    if (funds.Count == 0 && seat.AmountVnd > 0)
+                    {
+                        var payment = order.Payments.Where(p => p.Status == "paid").OrderByDescending(p => p.Id).FirstOrDefault() ?? throw new PaymentException(409, "Không tìm thấy nguồn tiền của vé.");
+                        funds = [new TicketFundingSummary(payment.Id, seat.AmountVnd)];
+                    }
+                    if (funds.Sum(f => f.AmountVnd) != seat.AmountVnd)
+                        throw new PaymentException(409, "Nguồn tiền không khớp vé.");
+                    refundAmount = checked(refundAmount + seat.AmountVnd);
+                    foreach (var fund in funds)
+                        refunds.Add(new Refund { PaymentId = fund.PaymentId, TicketId = seat.Id, RecipientId = order.PayerId, AmountVnd = fund.AmountVnd, Status = "requested", InitiatedBy = userId });
                 }
-
-                if (funds.Sum(f => f.AmountVnd) != ticket.AmountVnd)
-                    throw new PaymentException(409, "Nguồn tiền không khớp vé.");
-                refundAmount = ticket.AmountVnd;
-                foreach (var fund in funds)
-                    repository.AddRefund(new Refund { PaymentId = fund.PaymentId, TicketId = ticket.Id, RecipientId = order.PayerId, AmountVnd = fund.AmountVnd, Status = "requested", InitiatedBy = userId });
+                foreach (var refund in refunds) repository.AddRefund(refund);
             }
             else
             {
                 // Unpaid hold: release the place and keep the remaining tickets payable.
-                var remaining = order.Tickets.Where(t => t.Id != ticket.Id && !string.Equals(t.Status, "cancelled", StringComparison.OrdinalIgnoreCase)).ToList();
+                var remaining = order.Tickets.Where(t => !cancelling.Contains(t) && !string.Equals(t.Status, "cancelled", StringComparison.OrdinalIgnoreCase)).ToList();
                 order.TotalAmount = remaining.Sum(t => t.AmountVnd);
                 if (remaining.Count == 0)
                     order.Status = "cancelled";
@@ -74,8 +91,11 @@ public sealed class PaymentService(IPaymentRepository repository, IPaymentGatewa
                 }
             }
 
-            repository.AddAudit(new AuditLog { ActorId = userId, Action = "ticket_cancelled", EntityType = "Ticket", EntityId = ticket.Id, OldValue = ticket.Status, NewValue = refundAmount > 0 ? $"Yêu cầu hoàn {refundAmount} VND" : "Hủy giữ chỗ" });
-            ticket.Status = "cancelled";
+            foreach (var seat in cancelling)
+            {
+                repository.AddAudit(new AuditLog { ActorId = userId, Action = "ticket_cancelled", EntityType = "Ticket", EntityId = seat.Id, OldValue = seat.Status, NewValue = refundAmount > 0 ? $"Yêu cầu hoàn {seat.AmountVnd} VND" : "Hủy giữ chỗ" });
+                seat.Status = "cancelled";
+            }
             await repository.SaveAsync();
             return new TicketCancelResult(ticket.Id, refundAmount > 0 ? "refund_requested" : "cancelled", refundAmount);
         });

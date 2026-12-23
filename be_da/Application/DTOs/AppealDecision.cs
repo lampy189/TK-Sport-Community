@@ -8,4 +8,4 @@ using TKSC.Domain.Assessments;
 using TKSC.Domain.Entities;
 
 namespace TKSC.Application.DTOs;
-public sealed record AppealDecision(string Reason, bool Correct, short? Score, long ExpectedHistoryId);
+public sealed record AppealDecision(string Reason, bool Correct, short? OverallScore, long ExpectedHistoryId);

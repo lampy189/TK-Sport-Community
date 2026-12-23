@@ -84,6 +84,8 @@ export default function HomeWorkspace({
     if (active === "Lịch social")
       return (
         <BrowseSessionsView
+          onPayment={onPayment}
+          onLogin={onLogin}
           key={initialSport}
           initialSport={initialSport}
           user={user}

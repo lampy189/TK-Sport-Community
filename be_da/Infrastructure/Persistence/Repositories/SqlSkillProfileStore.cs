@@ -2,6 +2,7 @@ using be_da.Application.DTOs;
 using System.Data;
 using System.Text.Json;
 using Microsoft.Data.SqlClient;
+using TKSC.Domain.Assessments;
 using be_da.Application.Interfaces.Repositories;
 
 namespace be_da.Infrastructure.Persistence.Repositories;
@@ -116,10 +117,8 @@ public sealed class SqlSkillProfileStore(string connectionString, be_da.Applicat
 
     public async Task<SubmitSkillSurveyResult> SubmitSelfAssessmentAsync(long userId, SubmitSkillSurveyRequest request, CancellationToken cancellationToken)
     {
-        if (request.Answers == null || request.Answers.Count == 0)
-        {
-            return new SubmitSkillSurveyResult(false, "INVALID_ANSWERS", "Vui lòng trả lời đầy đủ 5 tiêu chí kỹ năng của môn học.");
-        }
+        if (request.OverallScore is not short score || !OverallSkillScore.IsValid(score))
+            return new SubmitSkillSurveyResult(false, "SCORE_OUT_OF_RANGE", "Điểm tự đánh giá phải là số nguyên từ 1 đến 10.");
 
         await using var connection = new SqlConnection(connectionString);
         await be_da.Infrastructure.Persistence.SportCenterConnection.OpenAsync(connection, cancellationToken, dataScope);
@@ -129,35 +128,14 @@ public sealed class SqlSkillProfileStore(string connectionString, be_da.Applicat
             // 1. Validate Sport & Active Rubric
             var rubrics = await LoadActiveRubricsInternalAsync(connection, transaction, request.SportId, cancellationToken);
             var activeRubric = rubrics.FirstOrDefault();
-            if (activeRubric == null || activeRubric.Dimensions.Count == 0)
+            if (activeRubric == null)
             {
                 await transaction.RollbackAsync(cancellationToken);
                 return new SubmitSkillSurveyResult(false, "RUBRIC_NOT_FOUND", "Chưa tìm thấy bộ tiêu chí đánh giá đang kích hoạt cho môn thể thao này.");
             }
 
-            // Validate every dimension in active rubric has a valid 0..4 score
-            var answerByDim = request.Answers.GroupBy(a => a.DimensionId).ToDictionary(g => g.Key, g => g.Last().Score);
-            short rawSum = 0;
-            foreach (var dim in activeRubric.Dimensions)
-            {
-                if (!answerByDim.TryGetValue(dim.Id, out var score))
-                {
-                    await transaction.RollbackAsync(cancellationToken);
-                    return new SubmitSkillSurveyResult(false, "INCOMPLETE_SURVEY", $"Vui lòng chọn mức điểm cho tiêu chí '{dim.Name}'.");
-                }
-
-                if (score is < 0 or > 4)
-                {
-                    await transaction.RollbackAsync(cancellationToken);
-                    return new SubmitSkillSurveyResult(false, "SCORE_OUT_OF_RANGE", $"Điểm tiêu chí '{dim.Name}' phải nằm trong thang 0 – 4.");
-                }
-
-                rawSum += score;
-            }
-
-            // Formula per RP1 Appendix A1 & A2: Total Score = 5 * (D1 + D2 + D3 + D4 + D5), range 0..100
-            short totalScore = (short)Math.Clamp(rawSum * 5, 0, 100);
-            string bandResult = MapScoreToBand(totalScore);
+            var totalScore = OverallSkillScore.ToStoredScore(score);
+            var bandResult = SportAssessmentScoring.Band(totalScore);
             // 2. Ensure Player Record Exists
             long playerId;
             await using (var playerCmd = new SqlCommand("""
@@ -251,7 +229,7 @@ public sealed class SqlSkillProfileStore(string connectionString, be_da.Applicat
                 await updateProfCmd.ExecuteNonQueryAsync(cancellationToken);
             }
 
-            // 4. Insert Assessment (SelfSurvey) & 5 Dimension Scores
+            // 4. Record the provisional self-assessment
             long assessmentId;
             await using (var insertAssCmd = new SqlCommand("""
                 INSERT INTO dbo.assessments (player_sport_profile_id, session_id, rubric_id, assessment_type, assessor_id, status, total_score, band_result)
@@ -265,19 +243,6 @@ public sealed class SqlSkillProfileStore(string connectionString, be_da.Applicat
                 insertAssCmd.Parameters.Add("@totalScore", SqlDbType.SmallInt).Value = totalScore;
                 insertAssCmd.Parameters.Add("@bandResult", SqlDbType.VarChar, 100).Value = bandResult;
                 assessmentId = (long)(await insertAssCmd.ExecuteScalarAsync(cancellationToken))!;
-            }
-
-            foreach (var dim in activeRubric.Dimensions)
-            {
-                var dimScore = answerByDim[dim.Id];
-                await using var scoreCmd = new SqlCommand("""
-                    INSERT INTO dbo.assessment_scores (assessment_id, dimension_id, score)
-                    VALUES (@assessmentId, @dimensionId, @score);
-                    """, connection, transaction);
-                scoreCmd.Parameters.Add("@assessmentId", SqlDbType.BigInt).Value = assessmentId;
-                scoreCmd.Parameters.Add("@dimensionId", SqlDbType.BigInt).Value = dim.Id;
-                scoreCmd.Parameters.Add("@score", SqlDbType.SmallInt).Value = dimScore;
-                await scoreCmd.ExecuteNonQueryAsync(cancellationToken);
             }
 
             // 5. Record in player_rating_history
@@ -300,7 +265,7 @@ public sealed class SqlSkillProfileStore(string connectionString, be_da.Applicat
             var history = await LoadRatingHistoryAsync(connection, transaction, profileId, cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             var updatedProfile = new PlayerSportSkillProfileDto(ProfileId: profileId, SportId: activeRubric.SportId, SportCode: activeRubric.SportCode, SportName: activeRubric.SportName, CurrentScore: totalScore, CurrentBand: bandResult, RatingStatus: "Provisional", ActiveRubric: activeRubric, LatestAssessment: latestAssessment, RatingHistory: history);
-            return new SubmitSkillSurveyResult(Success: true, ErrorCode: null, Message: $"Đã lưu khảo sát tự đánh giá ban đầu: {totalScore}/100 điểm — Band {bandResult} (Tạm thời - chờ Trọng tài xác nhận trên sân).", Profile: updatedProfile);
+            return new SubmitSkillSurveyResult(Success: true, ErrorCode: null, Message: $"Đã lưu điểm tự đánh giá {score}/10. Trọng tài sẽ xác nhận trình độ sau buổi chơi.", Profile: updatedProfile);
         }
         catch
         {
@@ -309,14 +274,6 @@ public sealed class SqlSkillProfileStore(string connectionString, be_da.Applicat
         }
     }
 
-    public static string MapScoreToBand(short score) => score switch
-    {
-        < 20 => "B1",
-        < 40 => "B2",
-        < 60 => "B3",
-        < 80 => "B4",
-        _ => "B5"
-    };
     private static async Task<IReadOnlyList<SportRubricDto>> LoadActiveRubricsInternalAsync(SqlConnection connection, SqlTransaction? transaction, long? sportId, CancellationToken cancellationToken)
     {
         const string sql = """
@@ -357,7 +314,7 @@ public sealed class SqlSkillProfileStore(string connectionString, be_da.Applicat
     };
     private sealed record SavedAssessmentAuditPayload(DateTimeOffset? At, List<SavedMarkAuditItem>? Marks);
     private sealed record SavedMarkAuditItem(long DimensionId, short? Score, string? Evidence, IReadOnlyList<short>? SliderScores = null);
-    private sealed record PublishedAssessmentAuditPayload(DateTimeOffset? At, short? OldScore, string? OldBand, short? Score, string? Band, string? Reason);
+    private sealed record PublishedAssessmentAuditPayload(DateTimeOffset? At, short? OldScore, string? OldBand, short? Score, string? Band, string? Reason, string? Comment);
     private static async Task<AssessmentResultDto?> LoadLatestAssessmentAsync(SqlConnection connection, SqlTransaction? transaction, long profileId, CancellationToken cancellationToken)
     {
         const string latestIdSql = """
@@ -462,6 +419,7 @@ public sealed class SqlSkillProfileStore(string connectionString, be_da.Applicat
         var pointsByDimId = new Dictionary<long, decimal>();
         DateTimeOffset? evaluatedAt = null;
         string? publishReason = null;
+        string? refereeComment = null;
         short? oldScore = null;
         string? oldBand = null;
         short? publishedScore = null;
@@ -521,6 +479,7 @@ public sealed class SqlSkillProfileStore(string connectionString, be_da.Applicat
                             oldBand = pub.OldBand;
                             publishedScore = pub.Score;
                             publishedBand = pub.Band;
+                            refereeComment = pub.Comment;
                             parsedPublished = true;
                         }
                     }
@@ -535,7 +494,7 @@ public sealed class SqlSkillProfileStore(string connectionString, be_da.Applicat
         const string scoresSql = """
             SELECT rd.id, rd.code, rd.name, ISNULL(rd.weight_percent, 20) AS weight_percent, ISNULL(sc.score, 0) AS score
             FROM dbo.rubric_dimensions rd
-            LEFT JOIN dbo.assessment_scores sc ON sc.dimension_id = rd.id AND sc.assessment_id = @assessmentId
+            JOIN dbo.assessment_scores sc ON sc.dimension_id = rd.id AND sc.assessment_id = @assessmentId
             WHERE rd.rubric_id = @rubricId
             ORDER BY rd.id ASC;
             """;
@@ -554,7 +513,7 @@ public sealed class SqlSkillProfileStore(string connectionString, be_da.Applicat
             }
         }
 
-        return new AssessmentResultDto(Id: assessmentId, RubricId: rubricId, RubricName: rubricName, RubricVersion: rubricVersion, AssessmentType: assessmentType, Status: status, TotalScore: totalScore, BandResult: bandResult, AssessorId: assessorId, AssessorName: assessorName, AssessorRole: assessorRole, SessionId: sessionId, SessionDate: sessionDate, CourtName: courtName, TimeLabel: timeLabel, Scores: scores, VenueName: venueName, PublishReason: publishReason, EvaluatedAt: evaluatedAt, OldScore: oldScore, OldBand: oldBand, PublishedScore: publishedScore, PublishedBand: publishedBand);
+        return new AssessmentResultDto(Id: assessmentId, RubricId: rubricId, RubricName: rubricName, RubricVersion: rubricVersion, AssessmentType: assessmentType, Status: status, TotalScore: totalScore, BandResult: bandResult, AssessorId: assessorId, AssessorName: assessorName, AssessorRole: assessorRole, SessionId: sessionId, SessionDate: sessionDate, CourtName: courtName, TimeLabel: timeLabel, Scores: scores, VenueName: venueName, PublishReason: publishReason, EvaluatedAt: evaluatedAt, OldScore: oldScore, OldBand: oldBand, PublishedScore: publishedScore, PublishedBand: publishedBand, Comment: refereeComment);
     }
 
     private static async Task<IReadOnlyList<RatingHistoryItemDto>> LoadRatingHistoryAsync(SqlConnection connection, SqlTransaction? transaction, long profileId, CancellationToken cancellationToken)

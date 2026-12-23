@@ -1,3 +1,4 @@
+import { bookingSkillRange } from '../config/skillScale.js';
 const SESSION_TAG_PREFIX = '[TKSC_SESSION:';
 const SESSION_TAG_SUFFIX = ']';
 
@@ -19,7 +20,7 @@ export function buildSessionInviteMessage(session, customNote = '', invitationId
   const timeRange =
     session.timeLabel ||
     `${(session.startTime || '').slice(0, 5)} - ${(session.endTime || '').slice(0, 5)}`;
-  const bandLabel = session.band ? `Band ${session.band}` : 'Tự do';
+  const bandLabel = bookingSkillRange(session.band);
   const payload = {
     id: session.id,
     invitationId,

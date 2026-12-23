@@ -1,5 +1,29 @@
 # TK Sport Community — Project Context
 
+UI clarification: select a start time, then a duration button showing its full time range and
+price. Duration choices automatically include contiguous empty slots and stop at a gap.
+
+## Consecutive private-court slots (6 Dec 2026, latest clarification)
+
+The user now requests empty slots directly on the browsing screen, booking adjacent slots of
+one court in one order, an optional referee request, and no attendance for private rentals.
+This supersedes the earlier single-session/group-check-in behavior below. Existing published
+sessions remain the slot source and price remains ticket price × capacity per slot.
+The new court-bookings endpoint locks all selected sessions and commits every hold together;
+any failure rolls back the whole selection. No schema change. Referee choice is persisted in
+the existing SBO-COURT-REF-/SELF- order code, exposed in checkout/history and assigned schedules.
+Private rentals bypass social skill bands and cannot be checked in, including via direct API.
+See docs/whole-court-booking.md.
+
+## Whole court through existing session tickets (6 Dec 2026, superseded in part)
+
+User clarified and confirmed that Bao sân buys every place of ONE existing court session, only when
+no paid/active held places exist, for ticket price × session capacity, using existing payOS checkout.
+Do not implement a separate hourly rental system. No new schema or migration is needed; the earlier
+unapplied rental upgrade 024 and its implementation were removed. Orders use the existing order_code
+prefix SBO-COURT- and group tickets. Player cancellation cancels the entire court order; individual
+ticket exchange out of a court order is blocked. See docs/whole-court-booking.md for behavior and tests.
+
 ## Zalo OA session-ticket booking (25 Nov 2026)
 
 User narrowed scope to existing session tickets, with self-declared skill in Zalo and no website

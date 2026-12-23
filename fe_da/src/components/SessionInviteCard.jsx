@@ -1,3 +1,4 @@
+import { bookingSkillRange, skillTitle } from "../config/skillScale";
 import PaginatedList from './ui/PaginatedList';
 import { useState, useEffect } from 'react';
 import {
@@ -71,7 +72,7 @@ export function ChatMessageContent({ content }) {
               borderRadius: '999px'
             }}
           >
-            {session.band}
+            {bookingSkillRange(session.band.replace(/^Band\s+/i, ""), session.band)}
           </span>
         </div>
 
@@ -111,10 +112,23 @@ export function ChatMessageContent({ content }) {
  * Modal dùng trong trang Chi tiết buổi chơi (SessionDetailView):
  * Cho phép chọn bạn bè để gửi lời mời đặt sân buổi chơi hiện tại.
  */
+function InvitationPayerSelect({ value, onChange, disabled }) {
+  return (
+    <label className="comm-invitation-payer">
+      Người thanh toán{" "}
+      <select value={value} onChange={event => onChange(event.target.value)} disabled={disabled}>
+        <option value="separate">Bạn được mời tự trả</option>
+        <option value="inviter">Tôi trả hộ sau khi bạn nhận lời</option>
+      </select>
+    </label>
+  );
+}
+
 export function InviteFriendsToSessionModal({ sessionSummary, onClose }) {
   const [friends, setFriends] = useState([]);
   const [loading, setLoading] = useState(true);
   const [sendingId, setSendingId] = useState(null);
+  const [paymentChoice, setPaymentChoice] = useState("separate");
   const [sentIds, setSentIds] = useState([]);
   const [error, setError] = useState(null);
 
@@ -144,7 +158,7 @@ export function InviteFriendsToSessionModal({ sessionSummary, onClose }) {
     setSendingId(friend.friendPlayerId);
     setError(null);
     try {
-      await invitationClient.send(sessionSummary.id, friend.friendPlayerId);
+      await invitationClient.send(sessionSummary.id, friend.friendPlayerId, paymentChoice);
       setSentIds((prev) => [...prev, friend.friendPlayerId]);
     } catch (err) {
       setError(err.message || 'Không thể gửi lời mời đặt sân.');
@@ -178,6 +192,7 @@ export function InviteFriendsToSessionModal({ sessionSummary, onClose }) {
         </div>
 
         <div className="comm-modal-body">
+          <InvitationPayerSelect value={paymentChoice} onChange={setPaymentChoice} disabled={sendingId !== null} />
           <p>Gửi lời mời chưa giữ chỗ. Bạn nhận lời mới được giữ chỗ và tạo đơn thanh toán.</p>
           {error && (
             <div
@@ -230,7 +245,7 @@ export function InviteFriendsToSessionModal({ sessionSummary, onClose }) {
                   const sp = (fr.sportProfiles || []).find(
                     (s) => s.sportCode?.toLowerCase() === targetSportCode
                   );
-                  const friendBand = sp?.currentBand && sp.currentBand !== 'Unrated' ? `Band ${sp.currentBand}` : 'Chưa chấm Band';
+                  const friendBand = sp?.currentBand && sp.currentBand !== 'Unrated' ? skillTitle(sp.currentBand) : 'Chưa xếp hạng';
                   const isSent = sentIds.includes(fr.friendPlayerId);
 
                   return (
@@ -305,6 +320,7 @@ export function PickSessionToInviteModal({ friendName, friendPlayerId, onSelectS
   const [sessions, setSessions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [sendingId, setSendingId] = useState(null);
+  const [paymentChoice, setPaymentChoice] = useState("separate");
   const [error, setError] = useState('');
   const [refresh, setRefresh] = useState(0);
   const [now, setNow] = useState(Date.now);
@@ -343,7 +359,7 @@ export function PickSessionToInviteModal({ friendName, friendPlayerId, onSelectS
     setSendingId(s.id);
     setError('');
     try {
-      const invitation = await invitationClient.send(s.id, friendPlayerId);
+      const invitation = await invitationClient.send(s.id, friendPlayerId, paymentChoice);
       const msgText = buildSessionInviteMessage(s, '', invitation.id);
       await onSelectSessionToSend(msgText).catch(() => {});
       onClose();
@@ -378,6 +394,7 @@ export function PickSessionToInviteModal({ friendName, friendPlayerId, onSelectS
         </div>
 
         <div className="comm-modal-body">
+          <InvitationPayerSelect value={paymentChoice} onChange={setPaymentChoice} disabled={sendingId !== null} />
           {error && <p role="alert">{error}</p>}
           {loading ? (
             <div role="status" style={{ padding: '24px', textAlign: 'center', color: '#4d5d53', fontSize: '13px' }}>
@@ -414,7 +431,7 @@ export function PickSessionToInviteModal({ friendName, friendPlayerId, onSelectS
                           {isBadminton ? 'Cầu lông' : 'Pickleball'} · {s.courtName}
                         </strong>
                         <span className="comm-status-pill confirmed">
-                          {s.band ? `Band ${s.band}` : 'Tự do'}
+                          {bookingSkillRange(s.band)}
                         </span>
                       </div>
                       <div style={{ fontSize: '12px', color: '#4d5d53' }}>

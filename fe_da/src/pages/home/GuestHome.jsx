@@ -1,3 +1,4 @@
+import { bookingSkillTitle } from "../../config/skillScale";
 import { useEffect, useState } from "react";
 import {
   ArrowRight,
@@ -135,7 +136,7 @@ function FeaturedSessions({ onBrowse, onSelectSession, preview }) {
                 </li>
               </ul>
               <span className="guest-session-band">
-                {session.band ? `Trình độ ${session.band}` : "Mọi trình độ"}
+                {session.band ? bookingSkillTitle(session.band) : "Mọi trình độ"}
               </span>
               <div className="guest-session-bottom">
                 <p>

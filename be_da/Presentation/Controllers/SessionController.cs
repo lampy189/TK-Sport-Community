@@ -84,7 +84,7 @@ public sealed class SessionController(ISessionService sessionStore, IAntiforgery
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
-    public async Task<IActionResult> RegisterSession(long id, CancellationToken cancellationToken)
+    public async Task<IActionResult> RegisterSession(long id, CancellationToken cancellationToken, [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)] RegisterSessionRequest? request = null)
     {
         if (!await HasValidCsrf())
             return BadRequest(new { code = "invalid_csrf_token" });
@@ -97,19 +97,33 @@ public sealed class SessionController(ISessionService sessionStore, IAntiforgery
                 return NotFound(new { code = "SESSION_NOT_FOUND" });
         }
 
-        var result = await sessionStore.RegisterSessionAsync(playerUserId, id, cancellationToken);
+        var result = request?.WholeCourt == true
+            ? await sessionStore.RegisterWholeCourtAsync(playerUserId, id, cancellationToken)
+            : await sessionStore.RegisterSessionAsync(playerUserId, id, request?.Quantity ?? 1, cancellationToken);
         if (!result.Success)
         {
             return result.ErrorCode switch
             {
-                "SKILL_INELIGIBLE" => BadRequest(new { code = "SKILL_INELIGIBLE", reason = result.Reason, message = result.Message ?? $"Không đủ điều kiện kỹ năng: {result.Reason}" }),
                 "SESSION_FULL" => BadRequest(new { code = "SESSION_FULL", message = result.Message ?? "Buổi chơi đã đủ người." }),
                 "SESSION_NOT_FOUND" => NotFound(new { code = "SESSION_NOT_FOUND", message = result.Message }),
                 "ALREADY_REGISTERED" => Conflict(new { code = "ALREADY_REGISTERED", message = result.Message }),
+                "WHOLE_COURT_UNAVAILABLE" => Conflict(new { code = result.ErrorCode, message = result.Message }),
                 _ => BadRequest(new { code = result.ErrorCode, message = result.Message })};
         }
 
-        return Ok(new { success = true, orderId = result.OrderId, orderCode = result.OrderCode, ticketId = result.TicketId, ticketCode = result.TicketCode, sessionId = id, amountVnd = result.AmountVnd, status = "Pending", expiresAt = result.ExpiresAt, message = result.Message ?? "Giữ chỗ thành công. Vui lòng thanh toán trước khi hết hạn." });
+        return Ok(new { success = true, orderId = result.OrderId, orderCode = result.OrderCode, ticketId = result.TicketId, ticketCode = result.TicketCode, sessionId = id, quantity = result.Quantity ?? request?.Quantity ?? 1, wholeCourt = result.WholeCourt, amountVnd = result.AmountVnd, status = "Pending", expiresAt = result.ExpiresAt, message = result.Message ?? "Giữ chỗ thành công. Vui lòng thanh toán trước khi hết hạn." });
+    }
+
+    [Authorize(Roles = "Player")]
+    [HttpPost("court-bookings")]
+    public async Task<IActionResult> BookCourtSlots([FromBody] CourtSlotsRequest request, CancellationToken ct)
+    {
+        if (!await HasValidCsrf()) return BadRequest(new { code = "invalid_csrf_token" });
+        if (!TryGetUserId(out var userId)) return Unauthorized();
+        if (request.SessionIds is null) return BadRequest(new { code = "INVALID_SLOTS" });
+        var result = await sessionStore.RegisterCourtSlotsAsync(userId, request.SessionIds, request.NeedsReferee, ct);
+        if (!result.Success) return Conflict(new { code = result.ErrorCode, message = result.Message });
+        return Ok(result);
     }
 
     private bool TryGetUserId(out long userId)

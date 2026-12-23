@@ -1,3 +1,4 @@
+using TKSC.Domain.Payments;
 using TKSC.Domain.Exceptions;
 using System.Data;
 using Microsoft.Data.SqlClient;
@@ -80,7 +81,8 @@ public sealed class PaymentRepository(Sep490Context db) : IPaymentRepository
             }
         }
 
-        return tickets.Select(t => t with { Refunds = refunds.Where(r=>r.TicketId==t.Id).Select(r=>new PersonalRefundSummary(r.Id,r.AmountVnd,r.Status,r.Recipient,events.Any(a=>a.EntityType=="Refund" && a.EntityId==r.Id && a.Action=="refund_payout"))).ToList(), Payments = payments.Where(p => p.OrderId == t.OrderId).Select(p => p.Summary).ToList(),
+        return tickets.Select(t => t with { GroupCode = GroupTicketCode.GetGroup(t.TicketCode),
+            HolderName = GroupTicketCode.IsGuest(t.TicketCode) ? $"Khách đi cùng · {t.HolderName}" : t.HolderName, Refunds = refunds.Where(r=>r.TicketId==t.Id).Select(r=>new PersonalRefundSummary(r.Id,r.AmountVnd,r.Status,r.Recipient,events.Any(a=>a.EntityType=="Refund" && a.EntityId==r.Id && a.Action=="refund_payout"))).ToList(), Payments = payments.Where(p => p.OrderId == t.OrderId).Select(p => p.Summary).ToList(),
             History = events.Where(a => (a.EntityType == "Ticket" ? a.EntityId == t.Id : a.EntityType == "Payment" ? visiblePayments.Any(p=>p.Id==a.EntityId && p.OrderId==t.OrderId) : refunds.Any(r => r.Id == a.EntityId && r.TicketId == t.Id)) && labels.ContainsKey(a.Action ?? ""))
                 .Select(a => new TicketHistoryEntry(a.Id, labels[a.Action!])).ToList(), CanManage = owned.Contains(t.OrderId), CanResolveIssue = owned.Contains(t.OrderId) || held.Contains(t.Id), PendingChangeId = changes.FirstOrDefault(c => c.TicketId == t.Id)?.Id, VenueIssue = issues.FirstOrDefault(a => a.EntityId == t.SessionId)?.NewValue?.Split(" | ", 2).Last(), TicketKind = TKSC.Domain.Payments.LateEntryRules.IsLate(t.TicketCode) ? "remaining" : "social", ValidUntil = lateEnds.TryGetValue(t.Id, out var until) ? until : null, Valid = t.Valid && (!TKSC.Domain.Payments.LateEntryRules.IsLate(t.TicketCode) || (lateEnds.TryGetValue(t.Id, out var end) && end > DateTimeOffset.UtcNow)) }).ToList();
     }
@@ -181,7 +183,10 @@ public sealed class PaymentRepository(Sep490Context db) : IPaymentRepository
              OR EXISTS(SELECT 1 FROM dbo.users u JOIN dbo.roles r ON r.id=u.role_id WHERE u.id={actorId}
                AND LOWER(r.code)='manager' AND LOWER(u.status)='active' AND u.deleted_at IS NULL AND u.venue_id=c.venue_id)
             """) : db.Sessions.Where(s => s.SessionReferees.Any(sr => sr.RefereeId == actorId));
-        var sessions = await scoped.AsNoTracking().OrderBy(sr => sr.SessionDate).ThenBy(sr => sr.TimeSlot.StartTime).Select(sr => new AssignedSessionSummary(sr.Id, sr.Sport.Name, sr.Court.Name ?? "Sân chưa đặt tên", sr.Court.Venue.Name ?? "TK Sport", sr.SessionDate, sr.TimeSlot.StartTime, sr.TimeSlot.EndTime, sr.Status, sr.Band, sr.Capacity, (short)sr.Tickets.Count(t => t.Status.ToLower() == "confirmed" || t.Status.ToLower() == "checkedin" || ((t.Status.ToLower() == "pending" || t.Status.ToLower() == "reserved") && t.Order.ExpiresAt > DateTimeOffset.UtcNow)), true, "not_ready", "Đang chờ kiểm tra điều kiện buổi chơi.")).ToListAsync();
+        var sessions = await scoped.AsNoTracking().OrderBy(sr => sr.SessionDate).ThenBy(sr => sr.TimeSlot.StartTime).Select(sr => new AssignedSessionSummary(sr.Id, sr.Sport.Name, sr.Court.Name ?? "Sân chưa đặt tên", sr.Court.Venue.Name ?? "TK Sport", sr.SessionDate, sr.TimeSlot.StartTime, sr.TimeSlot.EndTime, sr.Status, sr.Band, sr.Capacity, (short)sr.Tickets.Count(t => t.Status.ToLower() == "confirmed" || t.Status.ToLower() == "checkedin" || ((t.Status.ToLower() == "pending" || t.Status.ToLower() == "reserved") && t.Order.ExpiresAt > DateTimeOffset.UtcNow)), true, "not_ready", "Đang chờ kiểm tra điều kiện buổi chơi.") {
+            WholeCourt = sr.Tickets.Any(t => t.Order.OrderCode.StartsWith(WholeCourtBooking.OrderPrefix) && (t.Status == "confirmed" || t.Status == "paid" || t.Status == "valid" || ((t.Status == "pending" || t.Status == "reserved") && t.Order.ExpiresAt > DateTimeOffset.UtcNow))),
+            NeedsReferee = sr.Tickets.Any(t => t.Order.OrderCode.StartsWith("SBO-COURT-REF-") && (t.Status == "confirmed" || t.Status == "paid" || t.Status == "valid" || ((t.Status == "pending" || t.Status == "reserved") && t.Order.ExpiresAt > DateTimeOffset.UtcNow)))
+        }).ToListAsync();
         return sessions;
     }
 
@@ -199,14 +204,17 @@ public sealed class PaymentRepository(Sep490Context db) : IPaymentRepository
 
         return await db.Tickets.AsNoTracking()
             .Where(t => t.SessionId == sessionId
+                && !t.Order.OrderCode.StartsWith(WholeCourtBooking.OrderPrefix)
                 && t.Order.Status.ToLower() == "paid"
                 && (t.Status.ToLower() == "confirmed" || t.Status.ToLower() == "checkedin"))
             .OrderBy(t => t.Player.User.FullName).ThenBy(t => t.Id)
-            .Select(t => new CheckInRosterEntry(t.Id, t.PlayerId, t.Player.User.FullName,
-                t.Player.PlayerSportProfiles.Where(p => p.SportId == t.Session.SportId).Select(p => p.CurrentBand).FirstOrDefault(),
+            .Select(t => new CheckInRosterEntry(t.Id, t.PlayerId,
+                t.TicketCode != null && t.TicketCode.StartsWith(GroupTicketCode.GuestPrefix) ? "Khách đi cùng · " + t.Player.User.FullName : t.Player.User.FullName,
+                t.TicketCode != null && t.TicketCode.StartsWith(GroupTicketCode.GuestPrefix) ? null : t.Player.PlayerSportProfiles.Where(p => p.SportId == t.Session.SportId).Select(p => p.CurrentBand).FirstOrDefault(),
                 t.Player.PlayerSportProfiles.Where(p => p.SportId == t.Session.SportId).Select(p => p.RatingStatus).FirstOrDefault() == null
                     || t.Player.PlayerSportProfiles.Where(p => p.SportId == t.Session.SportId).Select(p => p.RatingStatus).FirstOrDefault()!.ToLower() != "rated",
-                t.CheckedInBy != null || t.Status.ToLower() == "checkedin"))
+                t.CheckedInBy != null || t.Status.ToLower() == "checkedin",
+                t.TicketCode != null && t.TicketCode.StartsWith(GroupTicketCode.GuestPrefix)))
             .ToListAsync();
     }
 

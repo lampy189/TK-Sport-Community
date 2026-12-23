@@ -97,6 +97,48 @@ public class PaymentServiceTests
         await service.HandleWebhookAsync("signed-60000");
         Assert.Equal("cancelled", repo.Order.Tickets.First(t => t.Id == 1).Status);
     }
+
+    [Fact]
+    public async Task CancelWholeCourtReleasesEveryPlaceAndRetiresCheckout()
+    {
+        var (service,repo,_)=Setup();
+        repo.Order.OrderCode=TKSC.Domain.Payments.WholeCourtBooking.OrderPrefix+"test";
+        await service.ProcessAsync(1,7);
+        await service.CancelTicketAsync(2,7);
+        Assert.All(repo.Order.Tickets,t=>Assert.Equal("cancelled",t.Status));
+        Assert.Equal("cancelled",repo.Order.Status);
+        Assert.Equal(0,repo.Order.TotalAmount);
+        Assert.All(repo.Order.Payments,p=>Assert.Equal("failed",p.Status));
+        Assert.Empty(repo.Refunds);
+        await Assert.ThrowsAsync<PaymentException>(()=>service.ProcessAsync(1,7));
+    }
+
+    [Fact]
+    public async Task CancelPaidWholeCourtRequestsAllRefundsExactlyOnce()
+    {
+        var (service,repo,_)=Setup();
+        repo.Order.OrderCode=TKSC.Domain.Payments.WholeCourtBooking.OrderPrefix+"test";
+        await service.ProcessAsync(1,7); await service.HandleWebhookAsync("signed");
+        var result=await service.CancelTicketAsync(1,7);
+        Assert.Equal(120000,result.RefundAmountVnd);
+        Assert.Equal(2,repo.Refunds.Count);
+        Assert.All(repo.Refunds,r=>Assert.Equal(7,r.RecipientId));
+        Assert.All(repo.Order.Tickets,t=>Assert.Equal("cancelled",t.Status));
+        await Assert.ThrowsAsync<PaymentException>(()=>service.CancelTicketAsync(2,7));
+        Assert.Equal(2,repo.Refunds.Count);
+    }
+
+    [Fact]
+    public async Task AnyCheckedInSeatPreventsWholeCourtCancellationWithoutPartialMutation()
+    {
+        var (service,repo,_)=Setup();
+        repo.Order.OrderCode=TKSC.Domain.Payments.WholeCourtBooking.OrderPrefix+"test";
+        await service.ProcessAsync(1,7); await service.HandleWebhookAsync("signed");
+        repo.Order.Tickets.Single(t=>t.Id==2).CheckedInBy=10;
+        await Assert.ThrowsAsync<PaymentException>(()=>service.CancelTicketAsync(1,7));
+        Assert.All(repo.Order.Tickets,t=>Assert.Equal("confirmed",t.Status));
+        Assert.Empty(repo.Refunds);
+    }
     [Fact]
     public async Task CancelPaidTicketCreatesRefundForPayer()
     {
@@ -141,6 +183,33 @@ public class PaymentServiceTests
         await Assert.ThrowsAsync<PaymentException>(() => service.CancelTicketAsync(1, 7));
         Assert.Equal(120000, repo.Order.TotalAmount);
         Assert.Empty(repo.Refunds);
+    }
+    [Fact]
+    public async Task CancellingLaterSlotStillUsesEarliestSlotDeadline()
+    {
+        var (service, repo, _) = Setup();
+        repo.Order.OrderCode = "SBO-COURT-SELF-test";
+        repo.Order.Status = "paid";
+        foreach (var t in repo.Order.Tickets) t.Status = "confirmed";
+        var early = Now.AddHours(11).ToOffset(TimeSpan.FromHours(7));
+        var late = early.AddHours(2);
+        repo.CancelTimes[1] = new(1, DateOnly.FromDateTime(early.DateTime), TimeOnly.FromDateTime(early.DateTime));
+        repo.CancelTimes[2] = new(1, DateOnly.FromDateTime(late.DateTime), TimeOnly.FromDateTime(late.DateTime));
+        await Assert.ThrowsAsync<PaymentException>(() => service.CancelTicketAsync(2, 7));
+        Assert.Empty(repo.Refunds);
+        Assert.All(repo.Order.Tickets, t => Assert.Equal("confirmed", t.Status));
+    }
+    [Fact]
+    public async Task PrivateCourtCannotBeCheckedInEvenByManager()
+    {
+        var (_, repo, _) = Setup();
+        repo.Order.OrderCode = "SBO-COURT-REF-test";
+        repo.Order.Status = "paid";
+        var ticket = repo.Order.Tickets.First(); ticket.Status = "confirmed"; ticket.TicketCode = "TK-test";
+        var service = new TicketCheckInService(repo, new Clock());
+        await Assert.ThrowsAsync<PaymentException>(() => service.ExecuteAsync("TK-test", 10, true, true));
+        Assert.Null(ticket.CheckedInBy);
+        Assert.Empty(repo.Audits);
     }
     [Fact]
     public async Task QrInspectionDoesNotAdmitAndRepeatCheckInIsIdempotent()
@@ -406,7 +475,9 @@ public class PaymentServiceTests
         public void AddAudit(AuditLog a) => Audits.Add(a);
         public DateOnly SessionDate = DateOnly.FromDateTime(Now.UtcDateTime.AddDays(3));
         public List<Refund> Refunds = [];
+        public Dictionary<long, TicketCancelContext> CancelTimes = [];
         public Task<TicketCancelContext?> GetTicketCancelContextAsync(long ticketId) => Task.FromResult(
+            CancelTimes.TryGetValue(ticketId, out var saved) ? saved :
             Order.Tickets.Any(t => t.Id == ticketId) ? new TicketCancelContext(Order.Id, SessionDate, new TimeOnly(18, 0)) : null);
         public void AddRefund(Refund r) => Refunds.Add(r);
         public bool Assigned = true;

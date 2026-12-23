@@ -29,7 +29,7 @@ public sealed class TicketEmailService(ITicketEmailRepository repository, ITicke
                     var ticket = await repository.TicketAsync(notification.ReferenceId, ct);
                     var body = $"Xin chào {user.FullName},\n\n{notification.Title}\n";
                     if (ticket is not null)
-                        body += $"\nNgười chơi: {ticket.Holder}\nMôn: {ticket.Sport}\nSân: {ticket.Court} — {ticket.Venue}\nNgày: {ticket.SessionDate:dd/MM/yyyy}\nGiờ: {ticket.StartTime:HH:mm} – {ticket.EndTime:HH:mm}\nGiá vé: {ticket.AmountVnd:N0} VND\nMã vé: {ticket.TicketCode}\nTrạng thái vé hiện tại: {ticket.Status}\n";
+                        body += $"\nNgười chơi: {ticket.Holder}\nMôn: {ticket.Sport}\nSân: {ticket.Court} — {ticket.Venue}\nNgày: {ticket.SessionDate:dd/MM/yyyy}\nGiờ: {ticket.StartTime:HH:mm} – {ticket.EndTime:HH:mm}\nGiá vé: {ticket.AmountVnd:N0} VND\nMã vé: {TKSC.Domain.Payments.GroupTicketCode.GetGroup(ticket.TicketCode) ?? ticket.TicketCode}\nTrạng thái vé hiện tại: {ticket.Status}\n";
                     var link = Notifications.NotificationLinks.Absolute(config["Email:WebUrl"], Notifications.NotificationLinks.Ticket(notification.ReferenceId ?? 0));
                     body += $"\nXem vé và QR check-in: {link}\n";
                     body += "\nVui lòng xem trạng thái mới nhất trong Vé của tôi. Email này không thay thế xác nhận hoàn tiền.\nTK Sport Community";

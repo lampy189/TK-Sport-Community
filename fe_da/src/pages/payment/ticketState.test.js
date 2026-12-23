@@ -39,3 +39,14 @@ test('pending ticket cancellation checks ownership, active exchange and start ti
  assert.match(ticketCancellation({...ticket,pendingChangeId:2},now).reason,/rút yêu cầu đổi vé/);
  assert.match(ticketCancellation({...ticket,startTime:'16:00:00'},now).reason,/đã bắt đầu/);
 });
+test('a checked-in seat prevents cancelling another seat of the same whole-court order', () => {
+ const ticket={...held,id:1,orderId:9,wholeCourt:true,sessionDate:'2026-10-29',startTime:'18:00:00'};
+ assert.match(ticketCancellation(ticket,now,[ticket,{...ticket,id:2,checkedIn:true}]).reason,/check-in/);
+ assert.deepEqual(ticketCancellation(ticket,now,[ticket,{...ticket,id:2,orderId:10,checkedIn:true}]),{reason:null});
+});
+
+test('later private slot cannot bypass the first slot cancellation deadline', () => {
+ const first={...held,id:1,orderId:9,wholeCourt:true,sessionDate:'2026-10-29',startTime:'16:00:00'};
+ const later={...first,id:2,startTime:'18:00:00'};
+ assert.match(ticketCancellation(later,now,[first,later]).reason,/đã bắt đầu/);
+});

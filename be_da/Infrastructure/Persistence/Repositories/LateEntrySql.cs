@@ -14,17 +14,10 @@ public static class LateEntrySql
           SELECT 1 FROM dbo.players p JOIN dbo.users u ON u.id=p.user_id
           JOIN dbo.sessions s ON s.id=@session JOIN dbo.time_slots ts ON ts.id=s.time_slot_id
           WHERE p.id=@player AND LOWER(u.status)='active' AND u.deleted_at IS NULL
-          AND (s.band IS NULL OR LTRIM(RTRIM(s.band))='' OR EXISTS(SELECT 1 FROM dbo.session_exceptions x
-                 WHERE x.player_id=p.id AND x.session_id=s.id AND x.approved_by IS NOT NULL) OR EXISTS (
-            SELECT 1 FROM dbo.player_sport_profiles sp WHERE sp.player_id=p.id AND sp.sport_id=s.sport_id
-            AND sp.current_score IS NOT NULL AND LOWER(sp.rating_status) NOT IN ('pendingsurvey','unrated')
-            AND COALESCE(NULLIF(UPPER(LTRIM(RTRIM(sp.current_band))),''),
-              CASE WHEN sp.current_score<20 THEN 'B1' WHEN sp.current_score<40 THEN 'B2'
-                   WHEN sp.current_score<60 THEN 'B3' WHEN sp.current_score<80 THEN 'B4' ELSE 'B5' END)=UPPER(LTRIM(RTRIM(s.band)))))
           AND NOT EXISTS (
             SELECT 1 FROM dbo.tickets t JOIN dbo.social_booking_orders o ON o.id=t.order_id
             JOIN dbo.sessions other ON other.id=t.session_id JOIN dbo.time_slots ot ON ot.id=other.time_slot_id
-            WHERE t.player_id=p.id AND t.session_id<>s.id AND other.session_date=s.session_date
+            WHERE t.player_id=p.id AND (t.ticket_code IS NULL OR t.ticket_code NOT LIKE 'GUEST-%') AND t.session_id<>s.id AND other.session_date=s.session_date
             AND LOWER(other.status) NOT IN ('cancelled','completed','suspended')
             AND (LOWER(t.status) IN ('confirmed','checkedin','valid','paid') OR
                  (LOWER(t.status) IN ('pending','reserved') AND o.expires_at>@now))

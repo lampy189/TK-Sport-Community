@@ -61,7 +61,7 @@ export const paymentClient = {
     return response.json();
   },
   inspectTicket: (code, sessionId) => request('check-in/inspect', { ticketCode: code, sessionId }),
-  checkIn: (code, sessionId) => request('check-in/confirm', { ticketCode: code, sessionId }),
+  checkIn: (code, sessionId, expectedTicketId) => request('check-in/confirm', { ticketCode: code, sessionId, expectedTicketId }),
   cancel: async (id) => {
     if (!demoMode) return request('tickets/' + id + '/cancel', {});
     const order = readDemo();

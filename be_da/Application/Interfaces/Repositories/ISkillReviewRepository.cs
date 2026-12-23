@@ -28,7 +28,6 @@ public interface ISkillReviewRepository
     Task<PlayerRatingHistory?> RequestAppealPlayerRatingHistoriesAsync(CancellationToken ct, Assessment a);
     Task<List<SkillAppealSummary>> AppealsListAsync(long actor, string role, CancellationToken ct);
     Task<List<SkillAppealHistoryEntry>> AppealsPlayerRatingHistoriesListAsync(CancellationToken ct, SkillAppealSummary row);
-    Task<string?> AppealsAuditLogsAsync(CancellationToken ct, SkillAppealSummary row);
     Task<RatingAppeal?> ReviewAppealAsync(long id, long actor, CancellationToken ct);
     Task<RatingAppeal?> DecideAppealRatingAppealsAsync(long id, CancellationToken ct);
     Task<bool> DecideAppealAuditLogsExistsAsync(long id, CancellationToken ct);

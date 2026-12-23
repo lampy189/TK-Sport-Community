@@ -6,7 +6,7 @@ import '../../styles/sessions.css';
 
 const weekdays = ['Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7', 'CN'];
 const dateInVietnam = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' });
-const labels = { ready: 'Sẵn sàng', completed: 'Đã kết thúc' };
+const labels = { ready: 'Sẵn sàng', completed: 'Đã kết thúc', private_court: 'Thuê riêng · Không điểm danh' };
 
 function addDays(date, offset) {
   const parsed = new Date(`${date}T12:00:00Z`);
@@ -95,7 +95,7 @@ export default function AssignedSessionsTimetable({ sessions, weekDate, onWeekDa
               const badminton = session.sportName === 'Badminton';
               const sport = badminton ? 'Cầu lông' : session.sportName;
               const status = labels[session.conditionCode] || 'Chưa sẵn sàng';
-              return <button key={session.sessionId} type="button" disabled={busy}
+              return <button key={session.sessionId} type="button" disabled={busy || session.wholeCourt}
                 className={`timetable-event ${badminton ? 'is-badminton' : 'is-pickleball'}`}
                 aria-label={`${action} ${sport}, ${session.courtName}, ${shortDate(date)}, ${slot}`}
                 title={session.conditionMessage}
@@ -103,6 +103,7 @@ export default function AssignedSessionsTimetable({ sessions, weekDate, onWeekDa
                 <strong className="timetable-event-title">{sport}</strong>
                 <span className="timetable-event-meta">{session.courtName}</span>
                 {session.conditionCode && <small>{status}</small>}
+                {session.wholeCourt && <small>{session.needsReferee ? 'Có yêu cầu trọng tài' : 'Không cần trọng tài'}</small>}
                 {session.assignmentLabel && <small>{session.assignmentLabel}</small>}
               </button>;
             })}</div>;

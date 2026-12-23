@@ -1,3 +1,4 @@
+import { bookingSkillTitle } from "../../config/skillScale";
 import { useEffect, useState } from "react";
 import {
   ArrowUpRight,
@@ -152,7 +153,7 @@ export default function PlayerHome({
                   </li>
                 </ul>
                 {session.band && (
-                  <p className="player-session-band">Trình độ {session.band}</p>
+                  <p className="player-session-band">{bookingSkillTitle(session.band)}</p>
                 )}
                 <div className="player-session-bottom">
                   <span>

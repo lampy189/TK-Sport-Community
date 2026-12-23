@@ -3,7 +3,8 @@ namespace TKSC.Domain.Payments;
 public static class LateEntryRules
 {
     public const string CodePrefix = "LATE-";
-    public static bool IsLate(string? code) => code?.StartsWith(CodePrefix, StringComparison.Ordinal) == true;
+    public static bool IsLate(string? code) =>
+        code is not null && (code.StartsWith(CodePrefix, StringComparison.Ordinal) || code.StartsWith(GroupTicketCode.LateGuestPrefix, StringComparison.Ordinal));
     public static DateTimeOffset End(DateOnly date, TimeOnly time) => new(date.ToDateTime(time), TimeSpan.FromHours(7));
     public static bool Running(DateTimeOffset start, DateTimeOffset end, string status, DateTimeOffset now) =>
         now >= start && now < end && status.ToLowerInvariant() is "open" or "published" or "ongoing";

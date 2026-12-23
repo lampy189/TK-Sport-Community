@@ -38,8 +38,8 @@ public sealed class SkillReviewService(ISkillReviewRepository repository, TimePr
         var profile = await repository.RequestExceptionPlayerSportProfilesAsync(ct, player, session);
         if (profile?.CurrentScore == null || string.IsNullOrWhiteSpace(profile.CurrentBand))
             throw Error(409, "Hoàn tất hồ sơ kỹ năng của môn này trước khi xin ngoại lệ.");
-        if (string.IsNullOrWhiteSpace(session.Band) || string.Equals(profile.CurrentBand, session.Band, StringComparison.OrdinalIgnoreCase))
-            throw Error(409, "Bạn đã phù hợp Band của buổi này, hãy đăng ký bình thường.");
+        if (SessionSkillRange.Allows(session.Band, profile.CurrentScore))
+            throw Error(409, "Trình độ của bạn phù hợp với buổi này, hãy đăng ký bình thường.");
         if (reason.Length > 255)
             throw Error(400, "Lý do xin ngoại lệ tối đa 255 ký tự.");
         var row = new SessionException
@@ -123,8 +123,7 @@ public sealed class SkillReviewService(ISkillReviewRepository repository, TimePr
         {
             var events = await Events("RatingAppeal", row.Id, role != "player", ct);
             var history = await repository.AppealsPlayerRatingHistoriesListAsync(ct, row);
-            var evidence = role == "player" ? null : await repository.AppealsAuditLogsAsync(ct, row);
-            result.Add(new { row.Id, row.AssessmentId, row.Status, row.Player, row.Sport, row.CurrentScore, row.CurrentBand, DisputedScore = events.FirstOrDefault()?.Score ?? row.DisputedScore, DisputedBand = events.FirstOrDefault()?.Band ?? row.DisputedBand, row.ExpectedHistoryId, Events = events, History = history, Evidence = evidence == null ? (JsonElement? )null : JsonSerializer.Deserialize<JsonElement>(evidence) });
+            result.Add(new { row.Id, row.AssessmentId, row.Status, row.Player, row.Sport, row.CurrentScore, row.CurrentBand, DisputedScore = events.FirstOrDefault()?.Score ?? row.DisputedScore, DisputedBand = events.FirstOrDefault()?.Band ?? row.DisputedBand, row.ExpectedHistoryId, Events = events, History = history });
         }
 
         return result;
@@ -159,12 +158,10 @@ public sealed class SkillReviewService(ISkillReviewRepository repository, TimePr
             var latest = await repository.DecideAppealPlayerRatingHistoriesAsync(ct, profile);
             if (latest == null || latest.Id != input.ExpectedHistoryId || latest.AssessmentId != row.AssessmentId)
                 throw Error(409, "Đã có kết quả mới hơn. Tải lại và xem xét kết quả hiện hành.");
-            if (row.Assessment == null || !SportAssessmentScoring.Supports(row.Assessment.Rubric))
-                throw Error(409, "Môn/rubric này chưa có quy tắc điều chỉnh điểm được cấu hình.");
-            var correctedScore = SkillReviewRules.CorrectedScore(input.Score);
+            var correctedScore = SkillReviewRules.CorrectedScore(input.OverallScore);
             var band = SportAssessmentScoring.Band(correctedScore);
-            repository.AddPlayerRatingHistories(new PlayerRatingHistory { PlayerSportProfileId = profile.Id, AssessmentId = row.AssessmentId, ChangedBy = actor, OldScore = profile.CurrentScore, NewScore = input.Score, OldBand = profile.CurrentBand, NewBand = band });
-            profile.CurrentScore = input.Score;
+            repository.AddPlayerRatingHistories(new PlayerRatingHistory { PlayerSportProfileId = profile.Id, AssessmentId = row.AssessmentId, ChangedBy = actor, OldScore = profile.CurrentScore, NewScore = correctedScore, OldBand = profile.CurrentBand, NewBand = band });
+            profile.CurrentScore = correctedScore;
             profile.CurrentBand = band;
             profile.RatingStatus = "Rated";
         }

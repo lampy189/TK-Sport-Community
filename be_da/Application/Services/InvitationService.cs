@@ -10,8 +10,8 @@ public sealed class InvitationService(IInvitationRepository repository, ISession
         OperationResult.Success(await repository.EligibleSessionIdsAsync(userId, friendPlayerId, ct));
 
     public Task<OperationResult> SendAsync(long userId, long sessionId, InviteSessionRequest request, CancellationToken ct) =>
-        request.FriendPlayerId <= 0 || request.PaymentChoice != "separate"
-            ? Task.FromResult(OperationResult.Invalid(new { code = "invalid_invitation", message = "Lời mời hiện chỉ hỗ trợ người nhận tự thanh toán." }))
+        request.FriendPlayerId <= 0 || request.PaymentChoice is not ("separate" or "inviter")
+            ? Task.FromResult(OperationResult.Invalid(new { code = "invalid_invitation", message = "Người thanh toán phải là người mời hoặc người nhận." }))
             : repository.SendAsync(userId, sessionId, request, ct);
     public async Task<OperationResult> ReplyAsync(long userId, long id, bool accept, CancellationToken ct)
     {

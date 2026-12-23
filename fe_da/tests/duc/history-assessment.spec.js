@@ -1,32 +1,53 @@
 import { test, expect } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import { env } from 'node:process';
-import { DIMENSION_ANCHORS } from '../../src/pages/skill/dimensionAnchors.js';
 const evidence=env.DUC_EVIDENCE_DIR || '../docs/evidence/ui-his-qa-20261116';
-const criteria=Object.keys(DIMENSION_ANCHORS).filter(k=>k.startsWith('BM_')).slice(0,5).map((code,i)=>({id:i+1,code,name:code,weightPercent:20,maxScore:4}));
-const form={id:1,status:'draft',revision:1,playerName:'Người chơi kiểm thử',rubric:{name:'BM-CLB-V1',scoringSupported:true,criteria},marks:criteria.map(c=>({dimensionId:c.id,score:2,sliderScores:[5,5,5,5],evidence:''}))};
-for(const width of [1440,390,320]) test(`assessment large controls at ${width}px`,async({page})=>{
-  await page.setViewportSize({width,height:900});
-  await page.route('**/api/**',route=>{
-    const path=new URL(route.request().url()).pathname;
-    return route.fulfill({json:path.endsWith('/csrf')?{token:'fixture'}:path.endsWith('/sessions')?[{id:1,name:'Cầu lông',court:'Sân kiểm thử',sessionDate:'2026-11-16',startTime:'18:00',endTime:'20:00'}]:path.endsWith('/attendees')?[{playerId:1,name:'Người chơi kiểm thử',profileId:1}]:form});
+for (const width of [1440, 390, 320]) test(`overall assessment at ${width}px`, async ({ page }) => {
+  const form = { id: 1, playerId: 1, status: 'draft', revision: 1, totalScore: null, currentScore: 35, currentBand: 'B2' };
+  const comment = width === 320 ? "" : "Giữ nhịp tốt, cần hồi vị nhanh hơn.";
+  await page.setViewportSize({ width, height: 900 });
+  await page.clock.setFixedTime(new Date('2026-11-16T12:00:00Z'));
+  await page.route('**/api/**', route => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    if (path.endsWith('/csrf')) return route.fulfill({ json: { token: 'fixture' } });
+    if (path.endsWith('/sessions')) return route.fulfill({ json: [
+      { id: 1, name: 'Cầu lông', court: 'Sân kiểm thử', sessionDate: '2026-11-16', startTime: '18:00', endTime: '20:00' }
+    ] });
+    if (path.endsWith('/attendees')) return route.fulfill({ json: [
+      { playerId: 1, name: 'Người chơi kiểm thử', profileId: 1 }
+    ] });
+    if (path.endsWith('/appeals')) return route.fulfill({ json: [] });
+    if (request.method() === 'PUT') {
+      expect(request.postDataJSON()).toEqual({ revision: 1, overallScore: 7, comment });
+      return route.fulfill({ json: { ...form, revision: 2, totalScore: 65, bandResult: 'B4', comment } });
+    }
+    if (path.endsWith('/publish')) {
+      expect(request.postDataJSON()).toEqual({ revision: 2, expectedScore: 35, expectedBand: 'B2' });
+      return route.fulfill({ json: { ...form, status: 'published', totalScore: 65, bandResult: 'B4', currentScore: 65, currentBand: 'B4', comment } });
+    }
+    return route.fulfill({ json: form });
   });
   await page.goto('/tests/duc/?screen=assessment');
   await page.getByLabel('Chọn ngày để xem tuần').fill('2026-11-16');
-  await page.getByRole('button',{name:/Chọn buổi đánh giá/}).click();
-  await page.getByRole('button',{name:/Chấm điểm Người chơi kiểm thử/}).click();
-  const slider=page.getByRole('slider').first();
-  await expect(slider).toBeVisible();
-  await expect(slider).toHaveValue('5');
-  await slider.focus(); await slider.press('ArrowRight'); await expect(slider).toHaveValue('6');
-  expect((await slider.boundingBox()).height).toBeGreaterThanOrEqual(44);
-  const ticks=page.locator('.assessment-tick-btn');
-  for(const box of await ticks.evaluateAll(nodes=>nodes.map(n=>({w:n.getBoundingClientRect().width,h:n.getBoundingClientRect().height})))){
-    expect(box.w).toBeGreaterThanOrEqual(43);expect(box.h).toBeGreaterThanOrEqual(44);
-  }
-  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
-  await mkdir(evidence,{recursive:true});await page.screenshot({path:`${evidence}/assessment-${width}.png`,fullPage:false});
+  await page.getByRole('button', { name: /Chọn buổi đánh giá/ }).click();
+  await page.getByRole('button', { name: /Chấm điểm Người chơi kiểm thử/ }).click();
+  const score = page.getByRole('slider', { name: 'Điểm (1–10)' });
+  await expect(score).toBeVisible();
+  await expect(page.getByRole('combobox')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Công bố điểm' })).toBeDisabled();
+  await score.press('ArrowRight');
+  await score.press('ArrowRight');
+  await expect(score).toHaveValue('7');
+  await page.getByRole('textbox', { name: /Nhận xét/ }).fill(comment);
+  expect((await score.boundingBox()).height).toBeGreaterThanOrEqual(44);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.getByRole('button', { name: 'Công bố điểm' }).click();
+  await expect(page.getByRole('status')).toContainText('Đã công bố điểm.');
+  if (comment) await expect(page.getByText(comment, { exact: true })).toBeVisible();
+  else await expect(page.getByText('Nhận xét của trọng tài')).toHaveCount(0);
 });
+
 test('ticket history filters type, payer and refund without overflow',async({page})=>{
   await page.setViewportSize({width:390,height:844});
   await page.addInitScript(()=>{window.__tickets=[

@@ -57,9 +57,10 @@ public sealed partial class TicketAftercareRepository(Sep490Context db, TimeProv
         foreach(var session in sessions) await be_da.Infrastructure.Persistence.OwnerPrice.Resolve(db,Task.FromResult<Session?>(session));
         return sessions;
     }
-    public Task<int> OptionsCountAsync(Session target) => Occupied(target.Id).CountAsync();
+    public Task<int> OptionsCountAsync(Session target) => RequestChangeCountAsync(target.Id);
     public Task<bool> RequestChangeTicketChangesExistsAsync(long id) => db.TicketChanges.AnyAsync(c => c.TicketId == id && c.Status == "requested");
-    public Task<int> RequestChangeCountAsync(long targetId) => Occupied(targetId).CountAsync();
+    public async Task<int> RequestChangeCountAsync(long targetId) =>
+        await Occupied(targetId).AnyAsync(t=>t.Order.OrderCode.StartsWith(TKSC.Domain.Payments.WholeCourtBooking.OrderPrefix)) ? int.MaxValue : await Occupied(targetId).CountAsync();
     public void AddTicketChanges(TicketChange value) => db.TicketChanges.Add(value);
     public Task<int> SaveAsync() => db.SaveChangesAsync();
     public Task<TicketChange?> CancelChangeTicketChangesAsync(long id) => db.TicketChanges.AsNoTracking().SingleOrDefaultAsync(c => c.Id == id);
@@ -88,7 +89,7 @@ public sealed partial class TicketAftercareRepository(Sep490Context db, TimeProv
     ).ToListAsync();
     public Task<TicketChange?> CompleteChangeTicketChangesAsync(long id) => db.TicketChanges.AsNoTracking().SingleOrDefaultAsync(c => c.Id == id);
     public Task<TicketChange> GetTrackedChangeForSettlementAsync(long id) => db.TicketChanges.SingleAsync(c => c.Id == id);
-    public Task<int> CompleteChangeCountAsync(Session target) => Occupied(target.Id).CountAsync();
+    public Task<int> CompleteChangeCountAsync(Session target) => RequestChangeCountAsync(target.Id);
     public Task<bool> CompleteChangeBankTransactionsExistsAsync(string? bankReference) => db.BankTransactions.AnyAsync(b => b.ExternalId == "staff:" + bankReference || b.ExternalId == "payos:" + bankReference || b.ExternalId == bankReference || b.ReferenceCode == bankReference);
     public Task<bool> CompleteChangePaymentsExistsAsync(string? bankReference) => db.Payments.AnyAsync(p => p.ReferenceCode == bankReference);
     public void AddSocialBookingOrders(SocialBookingOrder value) => db.SocialBookingOrders.Add(value);

@@ -1,3 +1,4 @@
+import { formatSkillScore, skillTitle } from "../config/skillScale";
 import { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Pencil,
@@ -459,7 +460,7 @@ export default function PersonalProfileView({ user, onNavigateSkill }) {
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <h3 style={{ margin: 0, fontSize: '20px', fontWeight: 700, color: '#14261c' }}>
-                Mức Band &amp; Điểm Kỹ năng
+                Trình độ và điểm kỹ năng
               </h3>
               {onNavigateSkill && (
                 <button
@@ -511,7 +512,7 @@ export default function PersonalProfileView({ user, onNavigateSkill }) {
                   <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', marginTop: '4px' }}>
                     <div>
                       <div style={{ fontSize: '13px', color: '#55685d', fontWeight: 600 }}>
-                        Band hiện tại
+                        Trình độ hiện tại
                       </div>
                       <div
                         style={{
@@ -520,7 +521,7 @@ export default function PersonalProfileView({ user, onNavigateSkill }) {
                           color: isPickleball ? '#1d4ed8' : '#1b6f50'
                         }}
                       >
-                        {data.currentBand && data.currentBand !== 'Unrated' ? `Band ${data.currentBand}` : '—'}
+                        {data.currentBand && data.currentBand !== 'Unrated' ? skillTitle(data.currentBand) : '—'}
                       </div>
                     </div>
                     <div style={{ textAlign: 'right' }}>
@@ -528,7 +529,7 @@ export default function PersonalProfileView({ user, onNavigateSkill }) {
                         Điểm kỹ năng
                       </div>
                       <div style={{ fontSize: '23px', fontWeight: 800, color: '#14261c' }}>
-                        {data.currentScore !== null && data.currentScore !== undefined ? `${data.currentScore} / 100` : '— / 100'}
+                        {formatSkillScore(data.currentScore)}
                       </div>
                     </div>
                   </div>
@@ -620,7 +621,7 @@ export default function PersonalProfileView({ user, onNavigateSkill }) {
                   maxLength={500}
                   value={editForm.bio}
                   onChange={(e) => setEditForm((f) => ({ ...f, bio: e.target.value }))}
-                  placeholder="Ví dụ: Thuận tay phải, thích đánh đôi cầu lông Band B3 và giao lưu Pickleball cuối tuần..."
+                  placeholder="Ví dụ: Thuận tay phải, thích đánh đôi cầu lông trình trung bình khá và giao lưu Pickleball cuối tuần..."
                 />
               </div>
             </div>
