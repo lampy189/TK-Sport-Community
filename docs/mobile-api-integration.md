@@ -6,7 +6,7 @@ Added GET /api/auth/mobile/challenge and POST /api/auth/mobile/google. Native Go
 
 Challenges live in a bounded in-memory cache for 5 minutes, so a server restart invalidates pending attempts. Multiple server instances need shared challenge storage or sticky routing before scaling out.
 
-Existing business APIs are consumed by TK-Sport-Mobile; see ../../TK-Sport-Mobile/docs/API-INTEGRATION.md for Android code, run instructions, endpoint mapping, signing fingerprint and remaining external configuration.
+Existing business APIs are consumed by mobile; see ../mobile/docs/API-INTEGRATION.md for Android code, run instructions, endpoint mapping, signing fingerprint and remaining external configuration.
 
 Validation:
 - dotnet build be_da/be_da.csproj: passed, 0 warnings/errors.

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="14dp">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+            <com.google.android.material.card.MaterialCardView android:layout_width="80dp" android:layout_height="68dp" app:strokeWidth="0dp" app:cardCornerRadius="12dp">
+                <ImageView android:id="@+id/session_image" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="centerCrop" android:src="@drawable/illustration_court" android:contentDescription="@string/ui_court_image" />
+            </com.google.android.material.card.MaterialCardView>
+            <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:layout_marginStart="12dp" android:orientation="vertical">
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/session_title"  android:text="@string/ui_session" android:textAppearance="@style/TextAppearance.TKSport.Title" />
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:id="@+id/session_status" android:background="@drawable/bg_mint" android:paddingHorizontal="12dp" android:paddingVertical="6dp" android:textStyle="bold" android:textColor="@color/tk_on_primary_container" android:layout_marginTop="@dimen/tk_space_sm" android:text="@string/ui_status" android:textAppearance="@style/TextAppearance.TKSport.Caption" />
+            </LinearLayout>
+        </LinearLayout>
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/session_meta" app:drawableStartCompat="@drawable/ic_nav_sessions" android:drawablePadding="8dp" android:gravity="center_vertical" app:drawableTint="@color/tk_primary" android:layout_marginTop="@dimen/tk_space_sm" android:text="@string/ui_meta" android:textAppearance="@style/TextAppearance.TKSport.Caption" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/session_price" android:textColor="@color/tk_primary" android:textSize="19sp" android:textStyle="bold" android:layout_marginTop="@dimen/tk_space_sm" android:text="@string/ui_session_price" android:textAppearance="@style/TextAppearance.TKSport.Body" />
+        <com.google.android.material.button.MaterialButton android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/session_join" app:icon="@drawable/ic_arrow_right" app:iconGravity="textEnd" app:iconSize="20dp" android:layout_marginTop="@dimen/tk_space_sm" android:text="@string/ui_primary" />
+    </LinearLayout>
+</com.google.android.material.card.MaterialCardView>

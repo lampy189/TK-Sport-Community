@@ -1,0 +1,16 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:id="@+id/ticket_root" android:orientation="vertical">
+    <com.google.android.material.appbar.MaterialToolbar android:background="@color/tk_primary_container" app:titleTextColor="@color/tk_on_primary_container" android:id="@+id/ticket_toolbar"
+        android:layout_width="match_parent" android:layout_height="?attr/actionBarSize"
+        app:navigationIcon="?attr/homeAsUpIndicator" app:navigationContentDescription="@string/skill_back"/>
+    <ProgressBar android:id="@+id/ticket_progress" android:layout_width="match_parent" android:layout_height="4dp"
+        style="?android:attr/progressBarStyleHorizontal" android:indeterminate="true"/>
+    <TextView android:id="@+id/ticket_notice" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:paddingHorizontal="20dp" android:accessibilityLiveRegion="polite" android:textAppearance="@style/TextAppearance.TKSport.Body"/>
+    <ScrollView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+        <LinearLayout android:id="@+id/ticket_content" android:orientation="vertical" android:padding="16dp"
+            android:layout_width="match_parent" android:layout_height="wrap_content"/>
+    </ScrollView>
+    <com.google.android.material.button.MaterialButton android:id="@+id/ticket_refresh" app:icon="@drawable/ic_refresh" app:iconGravity="textStart" app:iconSize="20dp" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:layout_margin="16dp" android:text="@string/api_refresh" style="@style/Widget.TKSport.Button.Outlined"/>
+</LinearLayout>
