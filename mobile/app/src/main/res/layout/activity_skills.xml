@@ -1,0 +1,18 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/skills_root" android:orientation="vertical"
+    android:layout_width="match_parent" android:layout_height="match_parent">
+    <com.google.android.material.appbar.MaterialToolbar android:background="@color/tk_primary_container" app:titleTextColor="@color/tk_on_primary_container"
+        android:id="@+id/skills_toolbar" android:layout_width="match_parent"
+        android:layout_height="?attr/actionBarSize" app:title="@string/skills_title"
+        app:navigationIcon="?attr/homeAsUpIndicator" app:navigationContentDescription="@string/skill_back" />
+    <ProgressBar android:id="@+id/skills_loading" style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent" android:layout_height="4dp" android:indeterminate="true" />
+    <ScrollView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+        <LinearLayout android:id="@+id/skills_content" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:padding="20dp" android:orientation="vertical" />
+    </ScrollView>
+    <com.google.android.material.button.MaterialButton android:id="@+id/skills_reload" app:icon="@drawable/ic_refresh" app:iconGravity="textStart" app:iconSize="20dp"
+        style="@style/Widget.TKSport.Button.Outlined" android:layout_marginHorizontal="20dp"
+        android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/api_refresh" />
+</LinearLayout>

@@ -131,6 +131,8 @@ builder.Services.AddScoped<ISessionSupplyStore>(services => new SqlSessionSupply
     services.GetRequiredService<IConfiguration>().GetConnectionString("Sep490")
     ?? throw new InvalidOperationException("Configure ConnectionStrings:Sep490 using local secrets or environment variables."), services.GetRequiredService<IDataAccessContext>()));
 builder.Services.AddScoped<GoogleSignIn>();
+builder.Services.AddScoped<be_da.Application.Interfaces.Services.IMobileGoogleVerifier, be_da.Infrastructure.ExternalServices.MobileGoogleVerifier>();
+builder.Services.AddSingleton<MobileLoginChallenges>();
 builder.Services.AddScoped<AccountCookieEvents>();
 builder.Services.AddScoped<CenterSelection>();
 var isDevelopment = builder.Environment.IsDevelopment();
@@ -271,4 +273,3 @@ app.MapFallback(async context =>
 app.Run();
 
 public partial class Program { }
-

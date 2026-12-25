@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" android:id="@+id/main" android:layout_width="match_parent" android:layout_height="match_parent" android:fillViewport="true">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="16dp">
+        <com.google.android.material.card.MaterialCardView android:layout_width="match_parent" android:layout_height="wrap_content" app:strokeWidth="0dp" app:cardBackgroundColor="@color/tk_primary_container">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:gravity="center_horizontal" android:paddingBottom="16dp">
+        <ImageView android:layout_width="match_parent" android:layout_height="136dp" android:src="@drawable/illustration_court" android:scaleType="centerCrop" android:importantForAccessibility="no" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/tk_space_md" android:text="@string/app_name" android:textAppearance="@style/TextAppearance.TKSport.Headline" android:gravity="center" android:textColor="@color/tk_on_primary_container" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/tk_space_md" android:text="@string/login_title" android:textAppearance="@style/TextAppearance.TKSport.Title" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/tk_space_md" android:text="@string/login_note" android:textAppearance="@style/TextAppearance.TKSport.Caption" />
+        <com.google.android.material.textfield.TextInputLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/center_layout" app:startIconDrawable="@drawable/ic_pin" style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu" android:layout_marginTop="@dimen/tk_space_lg" android:hint="@string/login_center">
+            <com.google.android.material.textfield.MaterialAutoCompleteTextView android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/center_input" android:inputType="none" android:importantForAutofill="no" />
+        </com.google.android.material.textfield.TextInputLayout>
+        <com.google.android.material.button.MaterialButton android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/google_login" android:layout_marginTop="@dimen/tk_space_md" android:text="@string/login_google" />
+        <com.google.android.material.button.MaterialButton android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/email_login" app:icon="@drawable/ic_mail" app:iconGravity="textStart" app:iconSize="20dp" android:layout_marginTop="@dimen/tk_space_md" android:text="@string/login_email" style="@style/Widget.TKSport.Button.Outlined" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/guest_browse"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/guest_browse" style="@style/Widget.TKSport.Button.Outlined"
+            app:icon="@drawable/ic_arrow_right" app:iconGravity="textEnd"/>
+        <ProgressBar android:id="@+id/login_progress" android:layout_width="wrap_content" android:layout_height="wrap_content" android:visibility="gone" />
+        <TextView android:id="@+id/login_status" android:layout_width="match_parent" android:layout_height="wrap_content" android:accessibilityLiveRegion="polite" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/login_retry" app:icon="@drawable/ic_refresh" app:iconGravity="textStart" app:iconSize="20dp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/api_retry" style="@style/Widget.TKSport.Button.Text" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/owner_login"
+            android:layout_width="match_parent" android:layout_height="wrap_content" android:visibility="gone"
+            android:text="Chủ sân · Đăng nhập demo" style="@style/Widget.TKSport.Button.Outlined" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/manager_login"
+            android:layout_width="match_parent" android:layout_height="wrap_content" android:visibility="gone"
+            android:text="Quản lý · Đăng nhập demo" style="@style/Widget.TKSport.Button.Outlined" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/staff_login"
+            android:layout_width="match_parent" android:layout_height="wrap_content" android:visibility="gone"
+            android:text="Nhân viên · Đăng nhập demo" style="@style/Widget.TKSport.Button.Outlined" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/ref_login"
+            android:layout_width="match_parent" android:layout_height="wrap_content" android:visibility="gone"
+            android:text="Trọng tài · Đăng nhập demo" style="@style/Widget.TKSport.Button.Outlined" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/dev_login" android:layout_width="match_parent" android:layout_height="wrap_content" android:visibility="gone" android:text="@string/api_login_dev" style="@style/Widget.TKSport.Button.Text" />
+    </LinearLayout>
+</androidx.core.widget.NestedScrollView>
