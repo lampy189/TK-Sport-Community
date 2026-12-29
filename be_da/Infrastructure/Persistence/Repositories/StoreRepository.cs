@@ -1,3 +1,4 @@
+using TKSC.Domain.Payments;
 using TKSC.Domain.Exceptions;
 using System.Data;
 using Microsoft.EntityFrameworkCore;
@@ -116,7 +117,7 @@ public sealed class StoreRepository(Sep490Context context, IConfiguration config
                     onHand = reader.GetInt32(1);
                     active = reader.GetBoolean(2);
                 }
-                if (!active || currentPrice != line.UnitPriceVnd)
+                if (!active || VatBreakdown.Gross(currentPrice) != line.UnitPriceVnd)
                     return await FinishAsync(transaction, OperationResult.Conflict(new { code = "price_changed", message = $"Giá hoặc trạng thái của {line.Name} đã thay đổi. Hãy tải lại giỏ hàng." }), ct);
             }
 

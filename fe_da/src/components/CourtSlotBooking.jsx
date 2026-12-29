@@ -1,3 +1,5 @@
+import VatSummary from './VatSummary';
+import { previewVat } from './previewVat';
 import { useEffect, useState } from 'react';
 import SessionCourtPhoto from './SessionCourtPhoto';
 import { api } from '../api';
@@ -70,7 +72,8 @@ function CourtRentalCard({ sessions, loading, error, user, onLogin, onRefresh, o
         </label>
       </div>
     {!order && <div className="court-rental-checkout">
-      <div className="court-booking-total"><span>{valid ? 'Tổng tiền' : 'Từ / slot'}</span><strong>{valid ? money(chosen.reduce((sum, s) => sum + s.priceVnd * s.capacity, 0)) : money(Math.min(...available.map(s => s.priceVnd * s.capacity)))}</strong></div>
+      {valid ? <VatSummary vat={previewVat(chosen.map(s => ({ price: s.priceVnd, quantity: s.capacity })))} showTotal />
+        : <div className="court-booking-total"><span>Từ / slot (trước VAT)</span><strong>{money(Math.min(...available.map(s => s.priceVnd * s.capacity)))}</strong></div>}
       <label><input type="checkbox" checked={needsReferee} disabled={busy} onChange={e => setNeedsReferee(e.target.checked)} /> Cần trọng tài</label>
       <button type="button" className="button button-primary court-booking-submit" disabled={!valid || busy || loading || !!error || locked} onClick={book}>{busy ? 'Đang giữ sân…' : user ? 'Đặt sân' : 'Đăng nhập để đặt sân'}</button>
     </div>}
@@ -94,7 +97,7 @@ export default function CourtSlotBooking({ sessions, loading, error, user, onLog
       {activeDate !== today && !order && <button className="button button-secondary" onClick={() => onDateChange(today)}>Hôm nay</button>}
     </div>
     {feedback && <p role="alert">{feedback}</p>}
-    {order && <div className="court-rental-checkout" role="status"><strong>Đã giữ sân · {money(order.amountVnd)}</strong><span>Thanh toán trước {new Date(order.expiresAt).toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}</span><button className="button button-primary" onClick={() => onPayment(order.orderId)}>Tiếp tục thanh toán qua payOS</button></div>}
+    {order && <div className="court-rental-checkout" role="status"><VatSummary vat={order.vat} /><strong>Đã giữ sân · {money(order.amountVnd)}</strong><span>Thanh toán trước {new Date(order.expiresAt).toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}</span><button className="button button-primary" onClick={() => onPayment(order.orderId)}>Tiếp tục thanh toán qua payOS</button></div>}
     {loading ? <p role="status">Đang tải slot trống…</p> : error ? <p role="alert">{error}</p> : !available.length ? <p>Không có slot trống ngày {activeDate.split('-').reverse().join('/')}.</p> : [...days].map(([date, daySlots]) =>
       <section className="rental-day" key={date} aria-label={'Ngày ' + date.split('-').reverse().join('/')}>
         <h3>{date.split('-').reverse().join('/')}</h3>

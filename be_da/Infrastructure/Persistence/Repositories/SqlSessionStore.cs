@@ -435,7 +435,7 @@ public sealed class SqlSessionStore(string connectionString, be_da.Application.I
                 if (!TKSC.Domain.Payments.LateEntryRules.Running(TKSC.Domain.Payments.LateEntryRules.End(sessionDate, TimeOnly.FromTimeSpan(startTime)), endsAt, sessionStatus, now))
                     return new(false, "LATE_ENTRY_ENDED", "Buổi chưa bắt đầu hoặc đã kết thúc, không thể mua suất giờ lẻ.");
                 await using (var retry = new SqlCommand("""
-                    SELECT TOP(1) o.id,o.order_code,t.id,t.ticket_code,o.total_amount,o.expires_at
+                    SELECT TOP(1) o.id,o.order_code,t.id,t.ticket_code,o.total_amount,o.expires_at,t.amount_vnd
                     FROM dbo.tickets t JOIN dbo.late_entry_tickets lt ON lt.ticket_id=t.id
                     JOIN dbo.social_booking_orders o ON o.id=t.order_id
                     WHERE t.session_id=@session AND t.player_id=@player AND o.payer_id=@user
@@ -449,7 +449,10 @@ public sealed class SqlSessionStore(string connectionString, be_da.Application.I
                     retry.Parameters.AddWithValue("@now", now);
                     await using var previous = await retry.ExecuteReaderAsync(cancellationToken);
                     if (await previous.ReadAsync(cancellationToken))
-                        return new(true, null, "Tiếp tục thanh toán chỗ đang giữ.", null, previous.GetInt64(0), previous.GetString(1), previous.GetInt64(2), previous.GetString(3), previous.GetInt32(4), previous.GetFieldValue<DateTimeOffset>(5));
+                        return new(true, null, "Tiếp tục thanh toán chỗ đang giữ.", null, previous.GetInt64(0), previous.GetString(1), previous.GetInt64(2), previous.GetString(3), previous.GetInt32(4), previous.GetFieldValue<DateTimeOffset>(5))
+                        {
+                            BeforeVatVnd = previous.GetInt32(6) > 0 ? VatBreakdown.Net(previous.GetInt32(6)) * (previous.GetInt32(4) / previous.GetInt32(6)) : 0
+                        };
                 }
 
                 if (await WorkflowSql.IsSkillBlocked(connection, transaction, sessionId, playerId, cancellationToken))
@@ -569,7 +572,12 @@ public sealed class SqlSessionStore(string connectionString, be_da.Application.I
 
             // Bước C: Record Pending Registration (Timed place hold)
             var expiresAt = lateRevision.HasValue ? TKSC.Domain.Payments.LateEntryRules.HoldExpiry(now, endsAt) : (now.AddMinutes(15) < new DateTimeOffset(sessionStartVn, TimeSpan.FromHours(7)) ? now.AddMinutes(15) : new DateTimeOffset(sessionStartVn, TimeSpan.FromHours(7)));
-            var orderCode = previousOrder?.OrderCode ?? $"{(wholeCourt ? WholeCourtBooking.OrderPrefix + (needsReferee ? "REF-" : "SELF-") : "SBO-")}{Guid.NewGuid():N}";
+            var orderCode = previousOrder?.OrderCode ?? $"{(wholeCourt ? WholeCourtBooking.OrderPrefix + (needsReferee ? "REF-" : "SELF-") : "SBO-")}{VatBreakdown.Marker}{Guid.NewGuid():N}";
+            var beforeVat = (long)priceVnd * quantity + (previousOrder?.BeforeVatVnd ?? 0);
+            var gross = VatBreakdown.Gross(priceVnd);
+            if (gross * quantity + (previousOrder?.AmountVnd ?? 0) > int.MaxValue)
+                return new(false, "INVALID_TOTAL", "Tổng tiền sau VAT vượt giới hạn cho phép.");
+            priceVnd = (int)gross;
             var totalAmount = checked(priceVnd * quantity);
             if (previousOrder?.ExpiresAt is DateTimeOffset priorExpiry && priorExpiry < expiresAt) expiresAt = priorExpiry;
             totalAmount = checked(totalAmount + (previousOrder?.AmountVnd ?? 0));
@@ -666,7 +674,7 @@ public sealed class SqlSessionStore(string connectionString, be_da.Application.I
                 mapping.Parameters.AddWithValue("@message",zalo.MessageId);
                 mapping.Parameters.AddWithValue("@quote",System.Text.Json.JsonSerializer.Serialize(zalo));
                 await mapping.ExecuteNonQueryAsync(cancellationToken);
-            }            return new RegisterSessionResult(Success: true, ErrorCode: null, Message: wholeCourt ? "Đã giữ toàn bộ sân cho buổi này. Vui lòng thanh toán trước khi hết hạn." : "Giữ chỗ thành công. Vui lòng thanh toán trước khi hết hạn.", Reason: null, OrderId: orderId, OrderCode: orderCode, TicketId: ticketId, TicketCode: ticketCode, AmountVnd: totalAmount, ExpiresAt: expiresAt, Quantity: quantity + (previousOrder?.Quantity ?? 0), WholeCourt: wholeCourt);
+            }            return new RegisterSessionResult(Success: true, ErrorCode: null, Message: wholeCourt ? "Đã giữ toàn bộ sân cho buổi này. Vui lòng thanh toán trước khi hết hạn." : "Giữ chỗ thành công. Vui lòng thanh toán trước khi hết hạn.", Reason: null, OrderId: orderId, OrderCode: orderCode, TicketId: ticketId, TicketCode: ticketCode, AmountVnd: totalAmount, ExpiresAt: expiresAt, Quantity: quantity + (previousOrder?.Quantity ?? 0), WholeCourt: wholeCourt) { BeforeVatVnd = (int)beforeVat };
     }
 
     private static SessionSummary ReadSessionSummary(SqlDataReader reader)

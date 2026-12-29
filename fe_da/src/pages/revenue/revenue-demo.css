@@ -37,3 +37,44 @@
 .revenue-demo footer { font-size: 12px; color: #53645b; padding: 12px 0; }
 @media (max-width: 760px) { .revenue-demo { padding: 16px; } .revenue-demo-header, .revenue-demo-section-title { align-items: stretch; flex-direction: column; } .revenue-demo-metrics { grid-template-columns: repeat(2, 1fr); } .revenue-demo-filters label { flex: 1; min-width: 140px; } .revenue-demo-filters label:first-child { flex-basis: 100%; } .revenue-demo-panel { padding: 14px; } }
 @media (max-width: 380px) { .revenue-demo-metrics { grid-template-columns: 1fr; } }
+
+.revenue-overview { min-height: auto; margin: 22px auto; border-radius: 18px; }
+.revenue-overview .revenue-demo-header { margin: 0 0 18px; }
+.revenue-overview .revenue-demo-header h2 { margin: 0; }
+.revenue-demo-metrics article { min-width: 0; align-content: start; gap: 10px; }
+.revenue-demo-metrics strong { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; font-size: clamp(18px, 1.65vw, 25px); }
+.revenue-demo-metrics progress { width: 100%; height: 8px; accent-color: #a3efba; }
+.revenue-demo-table td:not([colspan]), .revenue-demo-table th:not(:first-child) { white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums; }
+.revenue-demo-table th:first-child { min-width: 120px; }
+.revenue-demo-table tfoot { font-weight: 700; }
+.revenue-demo-table tbody tr:hover { background: #f5faf6; }
+@media (max-width: 1050px) and (min-width: 761px) { .revenue-demo-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .revenue-demo-metrics article { padding: 12px; } .revenue-demo-metrics { gap: 8px; } .revenue-demo-filters select { width: 100%; } }
+
+.revenue-demo .period-caption { font-size: 14px; margin: 14px 0 0; }
+.period-caption b { color: #174d38; }
+.period-comparison td:nth-child(2) { background: #f4faf6; font-weight: 700; }
+.period-comparison .period-up, .period-comparison .period-down { display: inline-block; padding: 3px 9px; border-radius: 8px; font-weight: 700; }
+.period-comparison .period-up { color: #126243; background: #e2f5e8; }
+.period-comparison .period-down { color: #9b421d; background: #fff0e5; }
+.period-comparison > small { margin-top: 12px; font-size: 12px; }
+
+.center-charts { container-type: inline-size; }
+.center-chart-head, .center-legend, .center-scale { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.center-chart-head h2 { margin-bottom: 10px; }
+.center-legend { justify-content: flex-start; color: #53645b; font-size: 12px; }
+.center-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.center-legend span::before { content: ""; width: 16px; height: 9px; border-radius: 3px; background: #107253; }
+.center-chart-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 22px; }
+.center-chart-grid figure { margin: 0; padding: 16px; border-radius: 12px; border: 1px solid #deebe4; min-width: 0; }
+.center-chart-grid figcaption { font-size: 16px; font-weight: 700; }
+.center-scale { color: #586c60; font-size: 12px; margin-top: 12px; }
+.center-series { margin-top: 14px; border-top: 1px solid #edf2ed; padding-top: 12px; }
+.center-series strong { font-size: 14px; overflow-wrap: anywhere; }
+.center-bar { display: grid; grid-template-columns: minmax(0, 1fr) 110px; align-items: center; gap: 8px; margin-top: 7px; font-variant-numeric: tabular-nums; font-size: 12px; }
+.center-bar > div { height: 12px; background: #edf3f0; border-radius: 4px; overflow: hidden; }
+.center-bar i { display: block; height: 100%; background: #107253; border-radius: inherit; }
+.center-bar + .center-bar i, .center-legend span + span::before { background: repeating-linear-gradient(120deg,#7898bc 0 4px,#a4bdd8 4px 7px); }
+.center-bar span { text-align: right; overflow-wrap: anywhere; }
+@container (max-width: 850px) { .center-chart-grid { grid-template-columns: 1fr; } }
+@container (max-width: 370px) { .center-chart-head label, .center-chart-head select { width: 100%; min-width: 0; } }

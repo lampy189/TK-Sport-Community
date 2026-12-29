@@ -1,3 +1,4 @@
+import VatSummary from '../../components/VatSummary';
 import { useEffect, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import SectionLayout from "../../components/layout/SectionLayout";
@@ -92,7 +93,7 @@ export default function GoodsPaymentPage({ initialOrderId }) {
       {order && <>
         <h3>{order.orderCode} · {order.customerName || "Khách tại quầy"}</h3>
         <p>{stateLabel[order.status] || order.status} · {stateLabel[order.paymentState] || order.paymentState || "Chưa thanh toán"}</p>
-        <div className="workflow-table"><table><thead><tr><th>Sản phẩm</th><th>Số lượng</th><th>Đơn giá</th><th>Thành tiền</th></tr></thead><tbody>
+        <div className="workflow-table"><table><thead><tr><th>Sản phẩm</th><th>Số lượng</th><th>Đơn giá{order.vat && " (đã gồm VAT)"}</th><th>Thành tiền</th></tr></thead><tbody>
           {order.lines.map(line => (
             <tr key={line.productId}>
               <td><div className="product-with-photo"><ProductPhoto sku={line.sku} productId={line.productId} />{line.name}</div></td>
@@ -101,7 +102,9 @@ export default function GoodsPaymentPage({ initialOrderId }) {
               <td>{money(line.subtotalVnd)}</td>
             </tr>
           ))}
-        </tbody></table></div><strong>Tổng thanh toán: {money(order.totalAmount)}</strong>
+        </tbody></table></div>
+        <VatSummary vat={order.vat} />
+        <strong>Tổng thanh toán: {money(order.totalAmount)}</strong>
         {order.expiresAt && !paid && <p>Hạn giữ hàng: {new Date(order.expiresAt).toLocaleString('vi-VN')}</p>}
         {!paid && order.paymentState!=='NeedsReview' && order.status!=='Cancelled' && <button className="button button-secondary" disabled={busy} onClick={()=>mutate('cancel')}>Hủy đơn / trả hàng giữ về kho</button>}
         {cart && <>
@@ -132,13 +135,16 @@ export default function GoodsPaymentPage({ initialOrderId }) {
           <p>Đơn: {order.invoice.orderCode} · Mã thanh toán: {order.invoice.paymentReference}</p>
           <p>Ngày xuất: {new Date(order.invoice.issuedAt).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}</p>
           <p>Khách hàng: {order.invoice.customerName || "Khách tại quầy"}</p>
+          <VatSummary vat={order.invoice.vat} />
           <p>Đã thanh toán {money(order.invoice.totalAmount)} · {order.invoice.method === "cash" ? "Tiền mặt" : "Chuyển khoản"}</p>
           <div className="workflow-table"><table><thead><tr><th>Sản phẩm</th><th>Số lượng</th><th>Thành tiền</th></tr></thead><tbody>{order.invoice.lines.map((line, i) => <tr key={i}><td>{line.name}</td><td>{line.quantity}</td><td>{money(line.subtotalVnd)}</td></tr>)}</tbody></table></div>
           <button className="button button-secondary" onClick={()=>window.print()}>In lại hóa đơn</button>
           <button className="button button-secondary" onClick={() => {
             const invoice = order.invoice;
             const text = [`TKSC — HÓA ĐƠN ${invoice.code}`, `Đơn: ${invoice.orderCode}`, `Ngày: ${new Date(invoice.issuedAt).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}`, `Khách: ${invoice.customerName || "Khách tại quầy"}`,
-              ...invoice.lines.map(l => `${l.name} | ${l.quantity} x ${money(l.unitPriceVnd)} | ${money(l.subtotalVnd)}`), `Tổng: ${money(invoice.totalAmount)}`, `Thanh toán: ${invoice.method}`, `Mã: ${invoice.paymentReference}`].join("\n");
+              ...invoice.lines.map(l => `${l.name} | ${l.quantity} x ${money(l.unitPriceVnd)} | ${money(l.subtotalVnd)}`),
+              ...(invoice.vat ? [`Trước thuế: ${money(invoice.vat.beforeVatVnd)}`, `VAT ${invoice.vat.ratePercent}%: ${money(invoice.vat.vatVnd)}`] : []),
+              `Tổng: ${money(invoice.totalAmount)}`, `Thanh toán: ${invoice.method}`, `Mã: ${invoice.paymentReference}`].join("\n");
             const url = URL.createObjectURL(new Blob(["\uFEFF", text], { type: "text/plain;charset=utf-8" }));
             const a = document.createElement("a"); a.href = url; a.download = `${invoice.code}.txt`; a.click();
             window.setTimeout(() => URL.revokeObjectURL(url), 1000);

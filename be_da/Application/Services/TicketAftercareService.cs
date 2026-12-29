@@ -1,3 +1,4 @@
+using TKSC.Domain.Payments;
 using TKSC.Domain.Exceptions;
 using be_da.Application.Interfaces.Services;
 using TKSC.Application.Interfaces.Repositories;
@@ -132,7 +133,7 @@ public sealed partial class TicketAftercareService(ITicketAftercareRepository re
                 var count = await repository.OptionsCountAsync(target);
                 TicketAftercareRules.CheckTarget(ticket.Session, target, count, Now);
                 await Eligibility(ticket.PlayerId, target, ticket.Id);
-                result.Add(new { target.Id, target.SessionDate, target.TimeSlot.StartTime, target.TimeSlot.EndTime, Court = target.Court.Name, Sport = target.Sport.Name, target.PriceVnd, DifferenceVnd = target.PriceVnd - ticket.AmountVnd, Available = TicketAftercareRules.Limit(target.Capacity) - count });
+                result.Add(new { target.Id, target.SessionDate, target.TimeSlot.StartTime, target.TimeSlot.EndTime, Court = target.Court.Name, Sport = target.Sport.Name, PriceVnd = VatBreakdown.Unit(target.PriceVnd), DifferenceVnd = VatBreakdown.Unit(target.PriceVnd) - ticket.AmountVnd, Available = TicketAftercareRules.Limit(target.Capacity) - count });
             }
             catch (PaymentException)
             {
@@ -156,19 +157,19 @@ public sealed partial class TicketAftercareService(ITicketAftercareRepository re
             TicketId = id,
             TargetSessionId = targetId,
             OldPriceVnd = t.AmountVnd,
-            NewPriceVnd = target.PriceVnd,
+            NewPriceVnd = VatBreakdown.Unit(target.PriceVnd),
             RequestedBy = user,
             CreatedAt = Now
         };
         repository.AddTicketChanges(change);
-        Audit(user, "ticket_change_requested", "Ticket", id, t.SessionId.ToString(), $"target={targetId}; difference={target.PriceVnd - t.AmountVnd}");
+        Audit(user, "ticket_change_requested", "Ticket", id, t.SessionId.ToString(), $"target={targetId}; difference={VatBreakdown.Unit(target.PriceVnd) - t.AmountVnd}");
         Notify(t, "ticket_change_requested");
         await repository.SaveAsync();
         return new
         {
             change.Id,
             change.Status,
-            DifferenceVnd = target.PriceVnd - t.AmountVnd
+            DifferenceVnd = VatBreakdown.Unit(target.PriceVnd) - t.AmountVnd
         };
     });
     public Task<object> CancelChangeAsync(long id, long user) => repository.Transaction<object>(async () =>
@@ -218,7 +219,7 @@ public sealed partial class TicketAftercareService(ITicketAftercareRepository re
         var target = await Session(change.TargetSessionId);
         TicketAftercareRules.CheckTarget(t.Session, target, await repository.CompleteChangeCountAsync(target), Now);
         await Eligibility(t.PlayerId, target, t.Id);
-        Require(target.PriceVnd == change.NewPriceVnd && t.AmountVnd == change.OldPriceVnd, "Giá đã thay đổi. Hãy rút yêu cầu và chọn lại.");
+        Require(VatBreakdown.Unit(target.PriceVnd) == change.NewPriceVnd && t.AmountVnd == change.OldPriceVnd, "Giá đã thay đổi. Hãy rút yêu cầu và chọn lại.");
         var funds = await Funding(t);
         var delta = change.NewPriceVnd - change.OldPriceVnd;
         if (delta > 0)
@@ -231,8 +232,8 @@ public sealed partial class TicketAftercareService(ITicketAftercareRepository re
         var order = new SocialBookingOrder
         {
             PayerId = t.Order.PayerId,
-            OrderCode = $"EX-{Guid.NewGuid():N}",
-            TotalAmount = target.PriceVnd,
+            OrderCode = $"EX-{VatBreakdown.Marker}{Guid.NewGuid():N}",
+            TotalAmount = VatBreakdown.Unit(target.PriceVnd),
             Status = "paid"
         };
         repository.AddSocialBookingOrders(order);
@@ -243,12 +244,12 @@ public sealed partial class TicketAftercareService(ITicketAftercareRepository re
             PlayerId = t.PlayerId,
             Player = t.Player,
             Status = "confirmed",
-            AmountVnd = target.PriceVnd,
+            AmountVnd = VatBreakdown.Unit(target.PriceVnd),
             PriceVersionId = target.QuotedPriceVersionId,
             TicketCode = $"TK-{Guid.NewGuid():N}"};
         repository.AddTickets(replacement);
         await repository.SaveAsync();
-        foreach (var part in TicketAftercareRules.Split(funds, target.PriceVnd))
+        foreach (var part in TicketAftercareRules.Split(funds, VatBreakdown.Unit(target.PriceVnd)))
         {
             if (part.Transfer > 0)
                 repository.AddTicketFunding(new TicketFunding { TicketId = replacement.Id, PaymentId = part.PaymentId, AmountVnd = part.Transfer });

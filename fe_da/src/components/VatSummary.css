@@ -1,0 +1,21 @@
+dl.vat-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  width: 100%;
+  margin: 12px 0;
+  row-gap: 6px;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--color-muted, #51665d);
+  font-variant-numeric: tabular-nums;
+}
+.vat-summary dt, .vat-summary dd { margin: 0; }
+.vat-summary dd { text-align: right; padding-left: 8px; white-space: nowrap; font-weight: 600; }
+.vat-summary .vat-total {
+  border-top: 1px solid var(--color-border, #d6e5dd);
+  margin-top: 4px;
+  padding-top: 10px;
+  color: var(--color-primary, #126447);
+  font-weight: 700;
+  font-size: 16px;
+}
