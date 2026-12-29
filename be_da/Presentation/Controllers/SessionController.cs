@@ -111,7 +111,7 @@ public sealed class SessionController(ISessionService sessionStore, IAntiforgery
                 _ => BadRequest(new { code = result.ErrorCode, message = result.Message })};
         }
 
-        return Ok(new { success = true, orderId = result.OrderId, orderCode = result.OrderCode, ticketId = result.TicketId, ticketCode = result.TicketCode, sessionId = id, quantity = result.Quantity ?? request?.Quantity ?? 1, wholeCourt = result.WholeCourt, amountVnd = result.AmountVnd, status = "Pending", expiresAt = result.ExpiresAt, message = result.Message ?? "Giữ chỗ thành công. Vui lòng thanh toán trước khi hết hạn." });
+        return Ok(new { success = true, orderId = result.OrderId, orderCode = result.OrderCode, ticketId = result.TicketId, ticketCode = result.TicketCode, sessionId = id, quantity = result.Quantity ?? request?.Quantity ?? 1, wholeCourt = result.WholeCourt, amountVnd = result.AmountVnd, vat = result.Vat, status = "Pending", expiresAt = result.ExpiresAt, message = result.Message ?? "Giữ chỗ thành công. Vui lòng thanh toán trước khi hết hạn." });
     }
 
     [Authorize(Roles = "Player")]

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Base.Theme.TKSport" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/tk_primary</item>
+        <item name="colorOnPrimary">@color/tk_on_primary</item>
+        <item name="colorPrimaryContainer">@color/tk_primary_container</item>
+        <item name="colorOnPrimaryContainer">@color/tk_on_primary_container</item>
+        <item name="colorSecondary">@color/tk_primary</item>
+        <item name="colorOnSecondary">@color/tk_on_primary</item>
+        <item name="colorSecondaryContainer">@color/tk_primary_container</item>
+        <item name="colorOnSecondaryContainer">@color/tk_on_primary_container</item>
+        <item name="android:colorBackground">@color/tk_background</item>
+        <item name="android:windowBackground">@color/tk_background</item>
+        <item name="colorSurface">@color/tk_surface</item>
+        <item name="colorOnSurface">@color/tk_on_surface</item>
+        <item name="colorOnSurfaceVariant">@color/tk_muted</item>
+        <item name="colorOutline">@color/tk_outline</item>
+        <item name="colorError">@color/tk_error</item>
+        <item name="colorErrorContainer">@color/tk_error_container</item>
+        <item name="materialButtonStyle">@style/Widget.TKSport.Button</item>
+        <item name="textInputStyle">@style/Widget.TKSport.Input</item>
+        <item name="materialCardViewStyle">@style/Widget.TKSport.Card</item>
+    </style>
+    <style name="Theme.TKSport" parent="Base.Theme.TKSport" />
+</resources>

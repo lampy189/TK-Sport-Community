@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="tk_primary">#176B45</color>
+    <color name="tk_on_primary">#FFFFFF</color>
+    <color name="tk_primary_container">#D9F3E4</color>
+    <color name="tk_on_primary_container">#102E20</color>
+    <color name="tk_background">#F6F8F5</color>
+    <color name="tk_surface">#FFFFFF</color>
+    <color name="tk_on_surface">#19251E</color>
+    <color name="tk_muted">#526158</color>
+    <color name="tk_outline">#C0CEC3</color>
+    <color name="tk_error">#B3261E</color>
+    <color name="tk_error_container">#FFF0EE</color>
+</resources>

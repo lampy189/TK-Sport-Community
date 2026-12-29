@@ -1,0 +1,65 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+    <com.google.android.material.card.MaterialCardView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" app:cardBackgroundColor="@color/tk_primary_container" app:strokeWidth="0dp">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="16dp">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
+                <com.google.android.material.imageview.ShapeableImageView android:id="@+id/profile_photo"
+                    android:layout_width="76dp" android:layout_height="76dp" android:layout_gravity="center"
+                    android:contentDescription="@string/profile_avatar" android:background="@color/tk_surface"
+                    android:scaleType="centerCrop" android:src="@drawable/ic_player_avatar"
+                    app:shapeAppearanceOverlay="@style/ProfileCircle" />
+                <LinearLayout android:id="@+id/profile_identity" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:layout_marginStart="14dp" android:orientation="vertical">
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/profile_role" android:textAppearance="@style/TextAppearance.TKSport.Caption" android:textStyle="bold" android:textColor="@color/tk_on_primary_container" />
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/profile_name" android:textAppearance="@style/TextAppearance.TKSport.Title" android:textSize="21sp" android:textColor="@color/tk_on_primary_container" />
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/profile_detail" android:textAppearance="@style/TextAppearance.TKSport.Caption" android:textColor="@color/tk_on_primary_container" />
+                </LinearLayout>
+            </LinearLayout>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:id="@+id/profile_view">
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/profile_personal" android:textAppearance="@style/TextAppearance.TKSport.Caption" android:layout_marginTop="10dp" android:textColor="@color/tk_on_primary_container" />
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/profile_intro" android:textAppearance="@style/TextAppearance.TKSport.Body" android:layout_marginTop="8dp" android:textColor="@color/tk_on_primary_container" />
+                <com.google.android.material.button.MaterialButton android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/edit_profile" android:text="@string/profile_edit" style="@style/Widget.TKSport.Button.Outlined" app:icon="@drawable/ic_pencil" android:layout_marginTop="10dp" app:backgroundTint="@color/tk_surface" app:iconGravity="textStart" />
+            </LinearLayout>
+        </LinearLayout>
+    </com.google.android.material.card.MaterialCardView>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:id="@+id/profile_actions">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginTop="10dp" android:baselineAligned="false">
+            <com.google.android.material.button.MaterialButton  android:id="@+id/my_tickets" android:text="@string/api_tickets" style="@style/Widget.TKSport.Button.Outlined" app:icon="@drawable/ic_ticket" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" android:minHeight="74dp" app:iconGravity="textTop" app:iconSize="24dp" android:layout_marginEnd="5dp" />
+            <com.google.android.material.button.MaterialButton  android:id="@+id/my_orders" android:text="@string/profile_orders" style="@style/Widget.TKSport.Button.Outlined" app:icon="@drawable/ic_nav_shop" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" android:minHeight="74dp" app:iconGravity="textTop" app:iconSize="24dp" android:layout_marginStart="5dp" />
+        </LinearLayout>
+        <com.google.android.material.card.MaterialCardView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingHorizontal="16dp" android:paddingTop="14dp">
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/skill_heading" android:textAppearance="@style/TextAppearance.TKSport.Title" android:text="@string/profile_skills" app:drawableStartCompat="@drawable/ic_level" android:drawablePadding="10dp" android:gravity="center_vertical" />
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/profile_ratings" android:textAppearance="@style/TextAppearance.TKSport.Body" android:layout_marginTop="8dp" />
+                <com.google.android.material.button.MaterialButton android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/open_skills" android:text="@string/profile_history" style="@style/Widget.TKSport.Button.Text" app:icon="@drawable/ic_arrow_right" app:iconGravity="textEnd" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+        <com.google.android.material.card.MaterialCardView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="14dp">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingHorizontal="4dp">
+                <com.google.android.material.button.MaterialButton android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/profile_friends" android:text="@string/friends_messages" style="@style/Widget.TKSport.Button.Text" app:icon="@drawable/ic_people" android:gravity="start|center_vertical" app:iconPadding="16dp" android:minHeight="56dp" />
+                <com.google.android.material.button.MaterialButton android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/open_community" android:text="@string/community" style="@style/Widget.TKSport.Button.Text" app:icon="@drawable/ic_people" android:gravity="start|center_vertical" app:iconPadding="16dp" android:minHeight="56dp" />
+                <com.google.android.material.button.MaterialButton android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/open_invitations" android:text="@string/invitations" style="@style/Widget.TKSport.Button.Text" app:icon="@drawable/ic_mail" android:gravity="start|center_vertical" app:iconPadding="16dp" android:minHeight="56dp" />
+                <com.google.android.material.button.MaterialButton android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/open_ai" android:text="@string/assistant_title" style="@style/Widget.TKSport.Button.Text" app:icon="@drawable/ic_spark" android:gravity="start|center_vertical" app:iconPadding="16dp" android:minHeight="56dp" />
+                <com.google.android.material.button.MaterialButton android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/push_toggle" android:text="@string/push_on" style="@style/Widget.TKSport.Button.Text" app:icon="@drawable/ic_nav_notifications" android:gravity="start|center_vertical" app:iconPadding="16dp" android:minHeight="56dp" />
+                <com.google.android.material.button.MaterialButton android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/change_center" android:text="@string/change_center" style="@style/Widget.TKSport.Button.Text" app:icon="@drawable/ic_pin" android:gravity="start|center_vertical" app:iconPadding="16dp" android:minHeight="56dp" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+        <com.google.android.material.button.MaterialButton android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/return_login" android:text="@string/api_logout" style="@style/Widget.TKSport.Button.Text" app:icon="@drawable/ic_exit" app:iconGravity="textStart" android:textColor="@color/tk_error" app:iconTint="@color/tk_error" android:layout_marginTop="12dp" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/profile_editor" android:visibility="gone" android:orientation="vertical">
+        <com.google.android.material.button.MaterialButton android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/choose_avatar" android:text="@string/profile_change" style="@style/Widget.TKSport.Button.Outlined" />
+        <com.google.android.material.button.MaterialButton android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/clear_avatar" android:text="@string/profile_clear" style="@style/Widget.TKSport.Button.Text" />
+        <com.google.android.material.textfield.TextInputLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="@string/profile_fullname" android:layout_marginTop="@dimen/tk_space_sm" app:counterEnabled="true" app:counterMaxLength="100">
+            <com.google.android.material.textfield.TextInputEditText android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/edit_name" android:inputType="textPersonName|textCapWords" android:maxLength="100" android:saveEnabled="false" />
+        </com.google.android.material.textfield.TextInputLayout>
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/gender_label" android:layout_marginTop="@dimen/tk_space_sm" android:textAppearance="@style/TextAppearance.TKSport.Caption" android:text="@string/profile_gender" />
+        <Spinner android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/edit_gender" android:minHeight="48dp" android:entries="@array/profile_genders" android:saveEnabled="false" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/dob_label" android:layout_marginTop="@dimen/tk_space_sm" android:textAppearance="@style/TextAppearance.TKSport.Caption" android:text="@string/profile_dob" />
+        <com.google.android.material.button.MaterialButton android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/edit_date" android:text="@string/profile_dob" style="@style/Widget.TKSport.Button.Outlined" />
+        <com.google.android.material.button.MaterialButton android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/clear_date" android:text="@string/profile_reset_date" style="@style/Widget.TKSport.Button.Text" />
+        <com.google.android.material.textfield.TextInputLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="@string/profile_bio" android:layout_marginTop="@dimen/tk_space_sm" app:counterEnabled="true" app:counterMaxLength="500">
+            <com.google.android.material.textfield.TextInputEditText android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/edit_intro" android:inputType="textMultiLine|textCapSentences" android:maxLength="500" android:saveEnabled="false" />
+        </com.google.android.material.textfield.TextInputLayout>
+        <com.google.android.material.button.MaterialButton android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/save_profile" android:text="@string/profile_save"  />
+        <com.google.android.material.button.MaterialButton android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/cancel_profile" android:text="@string/api_cancel" style="@style/Widget.TKSport.Button.Text" />
+    </LinearLayout>
+</LinearLayout>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="tk_space_xs">4dp</dimen>
+    <dimen name="tk_space_sm">8dp</dimen>
+    <dimen name="tk_space_md">16dp</dimen>
+    <dimen name="tk_space_lg">24dp</dimen>
+    <dimen name="tk_space_xl">32dp</dimen>
+    <dimen name="tk_corner">16dp</dimen>
+    <dimen name="tk_control_min_height">48dp</dimen>
+</resources>

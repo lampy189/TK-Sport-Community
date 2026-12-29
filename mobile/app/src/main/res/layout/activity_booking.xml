@@ -1,0 +1,13 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:id="@+id/booking_root" android:orientation="vertical">
+    <com.google.android.material.appbar.MaterialToolbar android:background="@color/tk_primary_container" app:titleTextColor="@color/tk_on_primary_container" android:id="@+id/booking_toolbar"
+        android:layout_width="match_parent" android:layout_height="?attr/actionBarSize"
+        app:navigationIcon="?attr/homeAsUpIndicator" app:navigationContentDescription="@string/skill_back"/>
+    <ProgressBar android:id="@+id/booking_progress" android:layout_width="match_parent" android:layout_height="4dp"
+        style="?android:attr/progressBarStyleHorizontal" android:indeterminate="true"/>
+    <TextView android:id="@+id/booking_error" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:paddingHorizontal="16dp" android:accessibilityLiveRegion="polite"/>
+    <FrameLayout android:id="@+id/booking_body" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"/>
+    <com.google.android.material.button.MaterialButton android:id="@+id/booking_action" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:layout_margin="16dp" android:text="@string/api_refresh"/>
+</LinearLayout>

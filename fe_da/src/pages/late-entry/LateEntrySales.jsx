@@ -1,3 +1,5 @@
+import VatSummary from '../../components/VatSummary';
+import { previewVat } from '../../components/previewVat';
 import { bookingSkillRange } from "../../config/skillScale";
 import PaginatedList from '../../components/ui/PaginatedList';
 import { useEffect, useState } from 'react';
@@ -61,8 +63,8 @@ export function LateEntryPurchase({ sessionId, user, onLogin, onPayment, skillBl
   return <section className="le-purchase"><span className="le-badge">BUỔI ĐANG DIỄN RA · SUẤT THAM GIA MUỘN</span><h2>Vé giờ lẻ</h2><OfferFacts offer={offer}/><p>Vé hết hiệu lực lúc <strong>{time(offer.endsAt)}</strong>.</p><label>Số vé{" "}
     <select value={count} onChange={event => setQuantity(Number(event.target.value))} disabled={busy}>
       {Array.from({ length: offer.remaining }, (_, i) => i + 1).map(value => <option key={value} value={value}>{value} vé</option>)}
-    </select>{" · "}{money(offer.priceVnd * count)}
-  </label><div className="le-actions"><Price offer={offer}/><button className="button button-primary" disabled={busy || !!error || !!skillBlockReason || count < 1} onClick={hold}>{busy ? 'Đang kiểm tra chỗ…' : user ? 'Giữ chỗ & thanh toán' : 'Đăng nhập để mua vé'}<ArrowRight size={17}/></button></div>{(error || feedback || skillBlockReason) && <p role="alert" className="payment-error">{feedback || error || skillBlockReason}</p>}</section>;
+    </select>
+  </label><VatSummary vat={previewVat([{ price: offer.priceVnd, quantity: count }])} showTotal /><div className="le-actions"><Price offer={offer}/><button className="button button-primary" disabled={busy || !!error || !!skillBlockReason || count < 1} onClick={hold}>{busy ? 'Đang kiểm tra chỗ…' : user ? 'Giữ chỗ & thanh toán' : 'Đăng nhập để mua vé'}<ArrowRight size={17}/></button></div>{(error || feedback || skillBlockReason) && <p role="alert" className="payment-error">{feedback || error || skillBlockReason}</p>}</section>;
 }
 function AutomaticOffer({ offer }) {
   const [busy, setBusy] = useState(false);

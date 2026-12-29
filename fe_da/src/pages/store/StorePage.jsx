@@ -1,3 +1,5 @@
+import VatSummary from '../../components/VatSummary';
+import { previewVat } from '../../components/previewVat';
 import PaginatedList from '../../components/ui/PaginatedList';
 import ProductPhoto from '../../components/ui/ProductPhoto';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -77,7 +79,7 @@ export default function StorePage({ role = 'staff', onOpenOrders }) {
     [products, quantities],
   );
 
-  const totalAmount = selectedItems.reduce((sum, item) => sum + item.subtotal, 0);
+  const vat = previewVat(selectedItems);
   const itemCount = selectedItems.reduce((sum, item) => sum + item.quantity, 0);
 
   function changeQuantity(productId, delta, stockCeiling) {
@@ -290,9 +292,10 @@ export default function StorePage({ role = 'staff', onOpenOrders }) {
                   )}
                 </div>
                 <div className="store-panel-foot">
+                  {selectedItems.length > 0 && <VatSummary vat={vat} />}
                   <div className="store-cart-total">
                     <span>Tổng cộng</span>
-                    <strong>{money(totalAmount)}</strong>
+                    <strong>{money(vat.totalVnd)}</strong>
                   </div>
                   <p className="store-hold" aria-live="polite">{itemCount ? `${itemCount} món` : 'Chưa chọn món'}</p>
                   {narrow && drawerOpen && error && <p className="store-error" role="alert">{error}</p>}

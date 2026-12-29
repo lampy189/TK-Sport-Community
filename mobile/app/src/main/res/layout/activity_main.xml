@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" android:id="@+id/main" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
+        <com.google.android.material.appbar.MaterialToolbar android:id="@+id/home_toolbar" android:layout_width="0dp" android:layout_weight="1" android:layout_height="?attr/actionBarSize" app:title="@string/nav_home"/>
+        <ImageButton android:id="@+id/reload_api" android:layout_width="48dp" android:layout_height="48dp" android:layout_marginEnd="8dp" android:src="@drawable/ic_refresh" android:background="?attr/selectableItemBackgroundBorderless" android:contentDescription="@string/api_retry"/>
+    </LinearLayout>
+    <TextView android:id="@+id/home_center" android:gravity="center_vertical" android:minHeight="48dp" app:drawableStartCompat="@drawable/ic_pin" app:drawableEndCompat="@drawable/ic_down" android:drawablePadding="10dp" android:background="@drawable/bg_mint" android:foreground="?attr/selectableItemBackground" android:layout_marginHorizontal="16dp" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingHorizontal="16dp" android:textAppearance="@style/TextAppearance.TKSport.Body"/>
+    <ProgressBar android:id="@+id/home_progress" style="?android:attr/progressBarStyleHorizontal" android:layout_width="match_parent" android:layout_height="@dimen/tk_space_xs" android:indeterminate="true" android:visibility="invisible"/>
+    <TextView android:id="@+id/api_status" android:visibility="gone" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingHorizontal="16dp" android:textColor="@color/tk_error" android:accessibilityLiveRegion="polite"/>
+    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+        <com.tksport.app.presentation.home.HomeScrollView android:id="@+id/home_scroll" android:layout_width="match_parent" android:layout_height="match_parent" android:fillViewport="true">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingHorizontal="16dp" android:paddingBottom="76dp">
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:id="@+id/welcome_name" android:textAppearance="@style/TextAppearance.TKSport.Body" />
+            <LinearLayout android:id="@+id/home_intro" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+                <com.google.android.material.card.MaterialCardView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" app:cardBackgroundColor="@color/tk_primary_container" app:strokeWidth="0dp">
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="16dp">
+                        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/home_greeting" android:textColor="@color/tk_on_primary_container" android:textAppearance="@style/TextAppearance.TKSport.Headline" />
+                        <com.google.android.material.button.MaterialButton android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/browse_sessions" android:layout_marginTop="8dp" android:text="@string/home_browse" app:icon="@drawable/ic_nav_sessions" app:iconGravity="textStart" />
+                        <com.google.android.material.button.MaterialButton android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/quick_court" app:icon="@drawable/ic_court" app:iconGravity="textStart" app:iconSize="20dp" android:text="@string/courts_title" style="@style/Widget.TKSport.Button.Outlined" app:backgroundTint="@color/tk_surface" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:text="@string/upcoming_title" app:drawableStartCompat="@drawable/ic_ticket" android:drawablePadding="8dp" android:gravity="center_vertical" app:drawableTint="@color/tk_primary" android:textAppearance="@style/TextAppearance.TKSport.Title" />
+                <com.google.android.material.button.MaterialButton android:id="@+id/next_ticket" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/no_schedule" style="@style/Widget.TKSport.Button.Outlined" app:icon="@drawable/ic_nav_sessions" android:gravity="start|center_vertical" />
+            </LinearLayout>
+            <com.google.android.material.chip.ChipGroup android:id="@+id/sport_filter" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" app:singleSelection="true" app:selectionRequired="true" app:checkedChip="@id/filter_badminton">
+                <com.google.android.material.chip.Chip android:id="@+id/filter_badminton" style="@style/Widget.Material3.Chip.Filter" android:layout_width="wrap_content" android:layout_height="wrap_content" android:checkable="true" android:text="@string/sport_badminton" />
+                <com.google.android.material.chip.Chip android:id="@+id/filter_pickleball" style="@style/Widget.Material3.Chip.Filter" android:layout_width="wrap_content" android:layout_height="wrap_content" android:checkable="true" android:text="@string/sport_pickleball" />
+            </com.google.android.material.chip.ChipGroup>
+            <LinearLayout android:id="@+id/session_filters" android:background="@drawable/bg_field" android:padding="12dp" android:layout_marginTop="8dp" android:orientation="vertical" android:layout_width="match_parent" android:layout_height="wrap_content">
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+                    <com.google.android.material.button.MaterialButton android:id="@+id/open_week" android:text="@string/open_week" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" style="@style/Widget.TKSport.Shortcut" app:icon="@drawable/ic_nav_sessions" app:iconGravity="textStart"/>
+                    <com.google.android.material.button.MaterialButton android:id="@+id/open_late" android:text="@string/open_late" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" style="@style/Widget.TKSport.Shortcut" app:icon="@drawable/ic_ticket" app:iconGravity="textStart"/>
+                </LinearLayout>
+                <com.google.android.material.textfield.TextInputLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="@string/find_session" app:startIconDrawable="@drawable/ic_search" app:endIconMode="clear_text">
+                    <com.google.android.material.textfield.TextInputEditText android:id="@+id/search_session" android:layout_width="match_parent" android:layout_height="wrap_content" android:importantForAutofill="no" android:inputType="text" android:imeOptions="actionDone" android:singleLine="true" />
+                </com.google.android.material.textfield.TextInputLayout>
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:baselineAligned="false">
+                    <com.google.android.material.button.MaterialButton android:id="@+id/filters" app:icon="@drawable/ic_tune" app:iconGravity="textStart" app:iconSize="20dp" android:layout_width="0dp" android:layout_height="match_parent" android:paddingHorizontal="4dp" android:layout_weight="1" android:layout_marginHorizontal="2dp" android:text="@string/filter_short" style="@style/Widget.TKSport.Button.Outlined" />
+                    <com.google.android.material.button.MaterialButton android:id="@+id/session_court" app:icon="@drawable/ic_court" app:iconGravity="textStart" app:iconSize="20dp" android:layout_width="0dp" android:layout_height="match_parent" android:paddingHorizontal="4dp" android:layout_weight="1" android:layout_marginHorizontal="2dp" android:text="@string/courts_title" />
+                </LinearLayout>
+            </LinearLayout>
+            <LinearLayout android:id="@+id/session_section" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/tk_space_md" android:text="@string/home_featured" app:drawableStartCompat="@drawable/ic_nav_sessions" android:drawablePadding="8dp" android:gravity="center_vertical" app:drawableTint="@color/tk_primary" android:textAppearance="@style/TextAppearance.TKSport.Title" />
+                <LinearLayout android:id="@+id/session_list" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" />
+            </LinearLayout>
+            <LinearLayout android:id="@+id/shop_section" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/tk_space_md" android:id="@+id/shop_heading" android:text="@string/home_shop" app:drawableStartCompat="@drawable/ic_nav_shop" android:drawablePadding="8dp" android:gravity="center_vertical" app:drawableTint="@color/tk_primary" android:textAppearance="@style/TextAppearance.TKSport.Title" />
+                <LinearLayout android:id="@+id/store_tools" android:background="@drawable/bg_field" android:padding="12dp" android:layout_marginTop="8dp" android:layout_marginBottom="6dp" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+                    <com.google.android.material.textfield.TextInputLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="@string/store_search" android:layout_marginTop="4dp" app:startIconDrawable="@drawable/ic_search" app:endIconMode="clear_text">
+                    <com.google.android.material.textfield.TextInputEditText android:id="@+id/store_search" android:layout_width="match_parent" android:layout_height="wrap_content" android:importantForAutofill="no" android:inputType="text" android:imeOptions="actionDone" android:singleLine="true" />
+                </com.google.android.material.textfield.TextInputLayout>
+                    <Spinner android:id="@+id/store_category" android:layout_width="match_parent" android:layout_height="52dp" android:contentDescription="@string/store_category" />
+                </LinearLayout>
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+                    <com.google.android.material.button.MaterialButton android:id="@+id/shop_orders" app:icon="@drawable/ic_receipt" app:iconGravity="textStart" app:iconSize="20dp" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:text="@string/store_orders" style="@style/Widget.TKSport.Shortcut" />
+                    <com.google.android.material.button.MaterialButton android:id="@+id/shop_cart" android:paddingHorizontal="6dp" app:icon="@drawable/ic_nav_shop" app:iconGravity="textStart" app:iconSize="20dp" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:text="@string/home_cart" />
+                </LinearLayout>
+                <LinearLayout android:id="@+id/product_list" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" />
+                <com.google.android.material.button.MaterialButton android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/view_cart" app:icon="@drawable/ic_nav_shop" app:iconGravity="textStart" app:iconSize="20dp" android:layout_marginTop="@dimen/tk_space_md" android:text="@string/home_cart" style="@style/Widget.TKSport.Button.Outlined" />
+            </LinearLayout>
+            <LinearLayout android:id="@+id/notification_section" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone">
+                <com.google.android.material.button.MaterialButton android:id="@+id/open_delivery" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/open_delivery" style="@style/Widget.TKSport.Button.Outlined" app:icon="@drawable/ic_mail" app:iconGravity="textStart"/>
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:background="@drawable/bg_mint" android:padding="6dp">
+                    <CheckBox android:id="@+id/only_unread" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:minHeight="48dp" android:text="@string/only_unread"/>
+                    <com.google.android.material.button.MaterialButton android:id="@+id/read_all" app:icon="@drawable/ic_done" app:iconGravity="textStart" app:iconSize="20dp" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:text="@string/read_all" style="@style/Widget.TKSport.Shortcut" />
+                </LinearLayout>
+                <TextView android:id="@+id/notice_network" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+                <LinearLayout android:id="@+id/notification_list" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" />
+            </LinearLayout>
+            <LinearLayout android:id="@+id/profile_section" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone">
+                <include layout="@layout/panel_profile" />
+            </LinearLayout>
+        </LinearLayout>
+        </com.tksport.app.presentation.home.HomeScrollView>
+        <com.google.android.material.floatingactionbutton.FloatingActionButton
+            android:id="@+id/chat_shortcut" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:contentDescription="@string/chat_shortcut" android:layout_gravity="bottom|end" android:layout_margin="12dp"
+            app:fabCustomSize="48dp" app:srcCompat="@drawable/ic_chat" app:backgroundTint="@color/tk_primary" app:tint="@color/tk_on_primary"/>
+    </FrameLayout>
+    <com.google.android.material.bottomnavigation.BottomNavigationView android:id="@+id/bottom_navigation" android:layout_width="match_parent" android:layout_height="wrap_content" app:menu="@menu/main_navigation" app:itemTextAppearanceActive="@style/TextAppearance.TKSport.Nav" app:itemTextAppearanceInactive="@style/TextAppearance.TKSport.Nav" app:labelVisibilityMode="labeled" />
+</LinearLayout>

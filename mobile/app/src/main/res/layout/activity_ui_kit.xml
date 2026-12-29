@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" android:id="@+id/main" android:layout_width="match_parent" android:layout_height="match_parent" android:fillViewport="true" android:clipToPadding="false">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="@dimen/tk_space_lg">
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/tk_space_sm" android:text="@string/ui_intro" android:textAppearance="@style/TextAppearance.TKSport.Caption" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/tk_space_sm" android:text="@string/ui_title" android:textAppearance="@style/TextAppearance.TKSport.Headline" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/tk_space_lg" android:text="@string/ui_buttons" android:textAppearance="@style/TextAppearance.TKSport.Title" />
+        <com.google.android.material.button.MaterialButton android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/ui_primary" android:layout_marginTop="@dimen/tk_space_sm" android:text="@string/ui_primary" />
+        <com.google.android.material.button.MaterialButton android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/ui_secondary" android:layout_marginTop="@dimen/tk_space_sm" android:text="@string/ui_secondary" style="@style/Widget.TKSport.Button.Outlined" />
+        <com.google.android.material.button.MaterialButton android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/ui_text" android:layout_marginTop="@dimen/tk_space_sm" android:text="@string/ui_text" style="@style/Widget.TKSport.Button.Text" />
+        <com.google.android.material.button.MaterialButton android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/ui_disabled" android:layout_marginTop="@dimen/tk_space_sm" android:text="@string/ui_disabled" android:enabled="false" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/tk_space_lg" android:text="@string/ui_inputs" android:textAppearance="@style/TextAppearance.TKSport.Title" />
+        <com.google.android.material.textfield.TextInputLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/tk_space_md" android:hint="@string/ui_name" app:helperText="@string/ui_helper">
+            <com.google.android.material.textfield.TextInputEditText android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/ui_name" android:inputType="textPersonName" android:maxLines="1" android:importantForAutofill="no" />
+        </com.google.android.material.textfield.TextInputLayout>
+        <com.google.android.material.textfield.TextInputLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/tk_space_md" android:hint="@string/ui_email" android:id="@+id/demo_email_layout" app:errorEnabled="true">
+            <com.google.android.material.textfield.TextInputEditText android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/ui_email" android:inputType="textEmailAddress" android:maxLines="1" android:importantForAutofill="no" />
+        </com.google.android.material.textfield.TextInputLayout>
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/tk_space_lg" android:text="@string/ui_cards" android:textAppearance="@style/TextAppearance.TKSport.Title" />
+        <include layout="@layout/item_session_card" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/tk_space_sm" android:text="@string/ui_notifications" android:textAppearance="@style/TextAppearance.TKSport.Title" />
+        <include layout="@layout/item_notification_card" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/tk_space_sm" android:text="@string/ui_shop" android:textAppearance="@style/TextAppearance.TKSport.Title" />
+        <include layout="@layout/item_product_card" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/tk_space_lg" android:text="@string/ui_states" android:textAppearance="@style/TextAppearance.TKSport.Title" />
+        <com.google.android.material.progressindicator.LinearProgressIndicator android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/tk_space_md" android:indeterminate="true" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/tk_space_sm" android:text="@string/ui_loading" android:textAppearance="@style/TextAppearance.TKSport.Caption" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/tk_space_lg" android:text="@string/ui_empty" android:textAppearance="@style/TextAppearance.TKSport.Title" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/tk_space_sm" android:text="@string/ui_empty_detail" android:textAppearance="@style/TextAppearance.TKSport.Caption" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/tk_space_xl" android:text="@string/ui_notice" android:textAppearance="@style/TextAppearance.TKSport.Caption" />
+    </LinearLayout>
+</androidx.core.widget.NestedScrollView>

@@ -1,3 +1,4 @@
+import VatSummary from '../../components/VatSummary';
 import { paymentState as deriveState } from './ticketState';
 import TicketList from "./TicketList";
 import { useEffect, useState } from "react";
@@ -396,10 +397,10 @@ export default function PaymentPage({
               </section>
 
               <aside className="payment-card checkout-summary">
-                <div className="summary-row">
+                {order.vat ? <VatSummary vat={order.vat} /> : <div className="summary-row">
                   <span>Tạm tính ({order.wholeCourt ? new Set(order.tickets.map(t => t.sessionId)).size : order.tickets.length} {order.wholeCourt ? 'slot' : 'vé'})</span>
                   <span>{money(order.totalAmount)}</span>
-                </div>
+                </div>}
                 <div className="summary-row summary-total">
                   <span>Tổng cộng</span>
                   <strong>{money(order.totalAmount)}</strong>
