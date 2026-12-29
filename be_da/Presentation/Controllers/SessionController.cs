@@ -114,6 +114,31 @@ public sealed class SessionController(ISessionService sessionStore, IAntiforgery
         return Ok(new { success = true, orderId = result.OrderId, orderCode = result.OrderCode, ticketId = result.TicketId, ticketCode = result.TicketCode, sessionId = id, quantity = result.Quantity ?? request?.Quantity ?? 1, wholeCourt = result.WholeCourt, amountVnd = result.AmountVnd, status = "Pending", expiresAt = result.ExpiresAt, message = result.Message ?? "Giữ chỗ thành công. Vui lòng thanh toán trước khi hết hạn." });
     }
 
+    [AllowAnonymous]
+    [HttpGet("court-availability")]
+    public async Task<IActionResult> SearchRentals([FromQuery] CourtRentalSearch search, CancellationToken ct)
+    {
+        try
+        {
+            return Ok(await sessionStore.SearchRentalsAsync(search, ct));
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { code = "INVALID_RENTAL", message = ex.Message });
+        }
+    }
+
+    [Authorize(Roles = "Player")]
+    [HttpPost("court-rentals")]
+    public async Task<IActionResult> BookRental([FromBody] CourtRentalRequest request, CancellationToken ct)
+    {
+        if (!await HasValidCsrf()) return BadRequest(new { code = "invalid_csrf_token" });
+        if (!TryGetUserId(out var userId)) return Unauthorized();
+        var result = await sessionStore.BookRentalAsync(userId, request, ct);
+        if (!result.Success) return Conflict(new { code = result.ErrorCode, message = result.Message });
+        return Ok(result);
+    }
+
     [Authorize(Roles = "Player")]
     [HttpPost("court-bookings")]
     public async Task<IActionResult> BookCourtSlots([FromBody] CourtSlotsRequest request, CancellationToken ct)

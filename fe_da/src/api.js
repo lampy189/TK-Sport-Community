@@ -217,6 +217,23 @@ export const api = {
     return res.json();
   },
 
+  async searchCourtRentals(filters, signal) {
+    const query = new URLSearchParams(filters);
+    const res = await request('/api/sessions/court-availability?' + query, { signal });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw data;
+    return data;
+  },
+
+  async bookCourtRental(booking) {
+    const res = await request('/api/sessions/court-rentals', {
+      method: 'POST', body: JSON.stringify(booking),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw data;
+    return data;
+  },
+
   async bookCourtSlots(sessionIds, needsReferee) {
     const res = await request('/api/sessions/court-bookings', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },

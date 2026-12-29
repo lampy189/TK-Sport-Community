@@ -6,7 +6,7 @@ using be_da.Application.Interfaces.Repositories;
 using be_da.Domain.Entities;
 
 namespace be_da.Infrastructure.Persistence.Repositories;
-public sealed partial class SqlSessionStore(string connectionString, be_da.Application.Interfaces.External.IDataAccessContext? dataScope = null) : ISessionStore
+public sealed partial class SqlSessionStore(string connectionString, be_da.Application.Interfaces.External.IDataAccessContext? dataScope = null, RentalLimits? rentalLimits = null) : ISessionStore
 {
     public async Task<IReadOnlyList<TimeSlotSummary>> GetTimeSlotsAsync(CancellationToken cancellationToken)
     {
@@ -15,6 +15,7 @@ public sealed partial class SqlSessionStore(string connectionString, be_da.Appli
         const string sql = """
             SELECT id, start_time, end_time, label
             FROM dbo.time_slots
+            WHERE label IS NULL OR label NOT LIKE 'RENTAL:%'
             ORDER BY start_time ASC, id ASC;
             """;
         await using var command = new SqlCommand(sql, connection);
@@ -64,7 +65,7 @@ public sealed partial class SqlSessionStore(string connectionString, be_da.Appli
                 s.court_id, c.name AS court_name, v.name AS venue_name,
                 s.time_slot_id, ts.start_time, ts.end_time, ts.label AS time_label,
                 s.session_date, s.band, s.capacity, dbo.OwnerEffectivePrice('session',s.id,s.price_vnd,SYSDATETIMEOFFSET()), s.status, s.created_by,
-                ISNULL(occ.occupied_count, 0) AS occupied_places,
+                CASE WHEN {OverlappingRental} THEN CONVERT(int, s.capacity) ELSE ISNULL(occ.occupied_count, 0) END AS occupied_places,
                 v.id AS venue_id, v.address AS venue_address, skill.average_score, mine.current_score
             FROM dbo.sessions s
             JOIN dbo.sports sp ON sp.id = s.sport_id
@@ -139,7 +140,7 @@ public sealed partial class SqlSessionStore(string connectionString, be_da.Appli
                 s.court_id, c.name AS court_name, v.name AS venue_name,
                 s.time_slot_id, ts.start_time, ts.end_time, ts.label AS time_label,
                 s.session_date, s.band, s.capacity, dbo.OwnerEffectivePrice('session',s.id,s.price_vnd,SYSDATETIMEOFFSET()), s.status, s.created_by,
-                ISNULL(occ.occupied_count, 0) AS occupied_places,
+                CASE WHEN {OverlappingRental} THEN CONVERT(int, s.capacity) ELSE ISNULL(occ.occupied_count, 0) END AS occupied_places,
                 v.id AS venue_id, v.address AS venue_address, skill.average_score, mine.current_score
             FROM dbo.sessions s
             JOIN dbo.sports sp ON sp.id = s.sport_id
@@ -162,7 +163,7 @@ public sealed partial class SqlSessionStore(string connectionString, be_da.Appli
                 JOIN dbo.players p ON p.id=psp.player_id
                 WHERE p.user_id=@viewer AND psp.sport_id=s.sport_id
             ) mine
-            WHERE s.id = @id AND (@accessVenue IS NULL OR c.venue_id=@accessVenue);
+            WHERE s.id = @id AND s.status <> 'Rental' AND (@accessVenue IS NULL OR c.venue_id=@accessVenue);
             """;
         SessionSummary? summary = null;
         await using (var command = new SqlCommand(sessionSql, connection))
@@ -313,7 +314,7 @@ public sealed partial class SqlSessionStore(string connectionString, be_da.Appli
 
     private async Task<RegisterSessionResult> RegisterInTransactionAsync(SqlConnection connection, SqlTransaction transaction,
         long userId, long sessionId, long? lateRevision, CancellationToken cancellationToken, long? invitationId = null,
-        ZaloBookingConfirmation? zalo = null, int quantity = 1, bool wholeCourt = false, bool needsReferee = false, RegisterSessionResult? previousOrder = null, bool requestAssessment = false, CounterSessionRequest? counter = null)
+        ZaloBookingConfirmation? zalo = null, int quantity = 1, bool wholeCourt = false, bool needsReferee = false, RegisterSessionResult? previousOrder = null, bool requestAssessment = false, CounterSessionRequest? counter = null, bool flexibleRental = false)
     {
         if (quantity is < 1 or > 8) return new(false, "INVALID_QUANTITY", "Số vé phải từ 1 đến 8.");
             if (zalo is not null)
@@ -332,13 +333,14 @@ public sealed partial class SqlSessionStore(string connectionString, be_da.Appli
                     return new(false,"QUOTE_EXPIRED","Báo giá đã hết hạn. Vui lòng chọn lại vé.");
             }
             // Serialize contenders on the session before taking any player locks.
-            const string sessionLockSql = """
+            var sessionLockSql = $"""
                 SELECT s.id, s.sport_id, s.band, s.capacity, dbo.OwnerEffectivePrice('session',s.id,s.price_vnd,@quoteAt), s.status, s.session_date, ts.start_time, ts.end_time, dbo.OwnerPriceVersion('session',s.id,@quoteAt),c.id,c.venue_id
                 FROM dbo.sessions s WITH (UPDLOCK, HOLDLOCK)
                 JOIN dbo.time_slots ts ON ts.id = s.time_slot_id
                 JOIN dbo.courts c ON c.id=s.court_id JOIN dbo.venues v ON v.id=c.venue_id
                   WHERE s.id = @sessionId AND v.is_active=1 AND c.is_active=1
-                    AND (@selectedCenter IS NULL OR c.venue_id=@selectedCenter);
+                    AND (@selectedCenter IS NULL OR c.venue_id=@selectedCenter)
+                    AND (@flexible=1 OR NOT ({OverlappingRental}));
                 """;
             long sportId;
             short capacity;
@@ -352,6 +354,7 @@ public sealed partial class SqlSessionStore(string connectionString, be_da.Appli
             await using (var sessionCmd = new SqlCommand(sessionLockSql, connection, transaction))
             {
                 sessionCmd.Parameters.AddWithValue("@quoteAt",quoteAt);
+                sessionCmd.Parameters.AddWithValue("@flexible", flexibleRental);
                 sessionCmd.Parameters.Add("@sessionId", SqlDbType.BigInt).Value = sessionId;
                 sessionCmd.Parameters.Add("@late", SqlDbType.Bit).Value = lateRevision.HasValue;
                 sessionCmd.Parameters.Add("@selectedCenter", SqlDbType.BigInt).Value = (object? )CenterAccess.BrowsingVenue(dataScope) ?? DBNull.Value;
@@ -425,7 +428,8 @@ public sealed partial class SqlSessionStore(string connectionString, be_da.Appli
                     return new(false, "PAYER_UNAVAILABLE", "Người thanh toán không hợp lệ.");
             }
 
-            if (!string.Equals(sessionStatus, "Open", StringComparison.OrdinalIgnoreCase) && !string.Equals(sessionStatus, "Published", StringComparison.OrdinalIgnoreCase) && !(lateRevision.HasValue && string.Equals(sessionStatus, "ongoing", StringComparison.OrdinalIgnoreCase)))
+            if (flexibleRental ? sessionStatus != "Rental" :
+                !string.Equals(sessionStatus, "Open", StringComparison.OrdinalIgnoreCase) && !string.Equals(sessionStatus, "Published", StringComparison.OrdinalIgnoreCase) && !(lateRevision.HasValue && string.Equals(sessionStatus, "ongoing", StringComparison.OrdinalIgnoreCase)))
             {
                 return new RegisterSessionResult(false, "SESSION_NOT_OPEN", "Buổi chơi chưa mở hoặc đã kết thúc đăng ký.");
             }

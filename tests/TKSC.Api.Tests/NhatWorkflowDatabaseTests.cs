@@ -61,6 +61,79 @@ public sealed class NhatWorkflowDatabaseTests
         public OperationsRepository Operations(string role="Owner")=>new(Config,new Scope(role,Venue));
     }
     [WorkflowDatabaseFact]
+    public async Task RentalSuggestionFillsBusyCourtBeforeOpeningAnother()
+    {
+        var fixture = new Fixture();
+        await fixture.Init();
+        var first = await fixture.Session();
+        var secondCourt = await fixture.Sql("""
+            INSERT dbo.courts(name,venue_id,sport_id,is_active) VALUES('Second court',@venue,@sport,1);
+            DECLARE @court bigint=SCOPE_IDENTITY();
+            INSERT dbo.sessions(sport_id,court_id,time_slot_id,session_date,capacity,price_vnd,status,created_by)
+            SELECT sport_id,@court,time_slot_id,session_date,capacity,price_vnd,status,created_by
+            FROM dbo.sessions WHERE id=@id;
+            SELECT @court;
+            """, ("@venue", fixture.Venue), ("@sport", fixture.Sport), ("@id", first));
+        var date = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7)).AddDays(40);
+        var store = fixture.Sessions();
+        var search = new CourtRentalSearch(date, new(16, 0), new(17, 0), SportId: fixture.Sport);
+        var empty = await store.SearchRentalsAsync(search, default);
+        Assert.Equal(fixture.Court, empty.Courts.First().CourtId);
+        var request = new CourtRentalRequest(secondCourt, fixture.Sport, date, new(17, 0), new(18, 0), 2, 1, 400000);
+        Assert.True((await store.BookRentalAsync(fixture.A, request, default)).Success);
+        var recommended = await store.SearchRentalsAsync(search, default);
+        Assert.Equal(secondCourt, recommended.Courts.First().CourtId);
+        Assert.Equal(60, recommended.Courts.First().BookedMinutes);
+        Assert.True((await store.BookRentalAsync(fixture.B, request with { Start = new(16, 0), End = new(17, 0) }, default)).Success);
+        Assert.Equal(fixture.Court, Assert.Single((await store.SearchRentalsAsync(search, default)).Courts).CourtId);
+    }
+
+    [WorkflowDatabaseFact]
+    public async Task FlexibleRentalReservesAllWeeksOrNoneAndReleasesExpiredHolds()
+    {
+        var fixture = new Fixture();
+        await fixture.Init();
+        var first = await fixture.Session();
+        var date = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7)).AddDays(40);
+        var store = fixture.Sessions();
+        var search = new CourtRentalSearch(date, new(16, 15), new(17, 15), 4, 2);
+        Assert.Empty((await store.SearchRentalsAsync(search, default)).Courts);
+        await fixture.Sql("""
+            INSERT dbo.sessions(sport_id,court_id,time_slot_id,session_date,capacity,price_vnd,status,created_by)
+            SELECT sport_id,court_id,time_slot_id,DATEADD(day,7,session_date),capacity,price_vnd,status,created_by
+            FROM dbo.sessions WHERE id=@id;
+            SELECT 1;
+            """, ("@id", first));
+        var quote = Assert.Single((await store.SearchRentalsAsync(search, default)).Courts);
+        Assert.Equal(800000, quote.AmountVnd);
+        var request = new CourtRentalRequest(fixture.Court, fixture.Sport, date, new(16, 15), new(17, 15), 4, 2, 800000);
+        Assert.False((await store.BookRentalAsync(fixture.A, request with { ExpectedAmountVnd = 1 }, default)).Success);
+        var secondWeek = request with { Date = date.AddDays(7), Weeks = 1, ExpectedAmountVnd = 400000 };
+        var conflict = await store.BookRentalAsync(fixture.Inviter, secondWeek, default);
+        Assert.True(conflict.Success, conflict.Message);
+        Assert.False((await store.BookRentalAsync(fixture.A, request, default)).Success);
+        Assert.Single((await store.SearchRentalsAsync(search with { Weeks = 1 }, default)).Courts);
+        await fixture.Sql("UPDATE dbo.social_booking_orders SET expires_at=DATEADD(minute,-1,SYSDATETIMEOFFSET()) WHERE id=@id; SELECT 1;", ("@id", conflict.OrderId));
+        var attempts = await Task.WhenAll(store.BookRentalAsync(fixture.A, request, default),
+            store.BookRentalAsync(fixture.B, request, default));
+        var booked = Assert.Single(attempts.Where(r => r.Success));
+        Assert.Equal(16, booked.Quantity);
+        var calendar = await store.SearchRentalsAsync(new(date, null, null, CalendarDays: 7), default);
+        var busy = Assert.Single(Assert.Single(calendar.Courts).Busy);
+        Assert.Equal(new RentalBusyPeriod(new(16, 15), new(17, 15)), busy);
+        Assert.Single((await store.SearchRentalsAsync(new(date.AddDays(1), null, null, CalendarDays: 7), default)).Courts);
+        var social = Assert.Single(await store.GetSessionsAsync(new SessionFilter(Date: date), fixture.A, default));
+        Assert.True(social.IsFull);
+        Assert.False((await store.RegisterWholeCourtAsync(fixture.Inviter, first, default)).Success);
+        Assert.Empty((await store.SearchRentalsAsync(search, default)).Courts);
+        var adjacent = request with { Start = new(17, 15), End = new(18, 0), Weeks = 1, ExpectedAmountVnd = 300000 };
+        Assert.True((await store.BookRentalAsync(fixture.Inviter, adjacent, default)).Success);
+        await fixture.Sql("UPDATE dbo.social_booking_orders SET expires_at=DATEADD(minute,-1,SYSDATETIMEOFFSET()) WHERE id=@id; SELECT 1;", ("@id", booked.OrderId));
+        Assert.Single((await store.SearchRentalsAsync(search, default)).Courts);
+        Assert.True((await store.BookRentalAsync(fixture.A, request, default)).Success);
+    }
+
+    [WorkflowDatabaseFact]
     public async Task CounterAssessmentRequestsAndAppealsNotifyTheRightRefereesOnce()
     {
         var fixture = new Fixture();

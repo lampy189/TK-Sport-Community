@@ -103,7 +103,9 @@ builder.Services.AddScoped<IAccountStore>(services => new SqlAccountStore(
     ?? throw new InvalidOperationException("Configure ConnectionStrings:Sep490 using local secrets or environment variables."), services.GetRequiredService<IDataAccessContext>()));
 builder.Services.AddScoped<ISessionStore>(services => new SqlSessionStore(
     services.GetRequiredService<IConfiguration>().GetConnectionString("Sep490")
-    ?? throw new InvalidOperationException("Configure ConnectionStrings:Sep490 using local secrets or environment variables."), services.GetRequiredService<IDataAccessContext>()));
+    ?? throw new InvalidOperationException("Configure ConnectionStrings:Sep490 using local secrets or environment variables."),
+    services.GetRequiredService<IDataAccessContext>(),
+    services.GetRequiredService<IConfiguration>().GetSection("CourtRental").Get<be_da.Application.DTOs.RentalLimits>()));
 builder.Services.AddScoped<ISkillProfileStore>(services => new SqlSkillProfileStore(
     services.GetRequiredService<IConfiguration>().GetConnectionString("Sep490")
     ?? throw new InvalidOperationException("Configure ConnectionStrings:Sep490 using local secrets or environment variables."), services.GetRequiredService<IDataAccessContext>()));
