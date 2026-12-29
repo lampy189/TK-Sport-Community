@@ -63,10 +63,10 @@ public class LoginActivity extends AppCompatActivity {
         model.state.observe(this,s->{if(s==null)return;busy(s.busy);if(s.busy){status.setText(R.string.api_loading);return;}
             status.setText(s.error==null?"":s.error);
             if(s.error!=null){model.consume();return;}
-            if(s.action.equals("resume")){model.consume();if(Boolean.TRUE.equals(s.value)){startActivity(new Intent(this,destination()));finish();}else {com.tksport.app.presentation.home.SportMessagingService.signOut(this);loadCenters();if(Intent.ACTION_MAIN.equals(getIntent().getAction())){getIntent().setAction(null);openGuest();}}return;}
+            if(s.action.equals("resume")){model.consume();if(Boolean.TRUE.equals(s.value)){enterAccount();}else {com.tksport.app.presentation.home.SportMessagingService.signOut(this);loadCenters();if(Intent.ACTION_MAIN.equals(getIntent().getAction())){getIntent().setAction(null);openGuest();}}return;}
             if(s.action.equals("centers")){centers=(List<Center>)s.value;renderCenters();}
             else if(s.action.equals("challenge")){Challenge challenge=(Challenge)s.value;model.consume();startGoogle(challenge);return;}
-            else if(s.action.equals("login")){model.consume();startActivity(new Intent(this,destination()));finish();return;}
+            else if(s.action.equals("login")){model.consume();enterAccount();return;}
             model.consume();
         });
         if(model.cache.containsKey("centers")){centers=(List<Center>)model.cache.get("centers");renderCenters();}else connect();
@@ -96,6 +96,16 @@ public class LoginActivity extends AppCompatActivity {
         View button=findViewById(id);
         button.setVisibility(View.VISIBLE);
         button.setOnClickListener(v->developmentLogin(role));
+    }
+    private void enterAccount(){
+        Intent next=new Intent(this,destination());
+        long id=AppContainer.REPOSITORY.accountId();
+        android.content.SharedPreferences push=getSharedPreferences("devicePush",MODE_PRIVATE);
+        long previous=push.getLong("owner",0);
+        if(previous>0&&id!=previous)com.tksport.app.presentation.home.SportMessagingService.signOut(this);
+        if(destination()!=MainActivity.class)com.tksport.app.presentation.home.SportMessagingService.restore(this,id);
+        if(id>0&&id==previous&&id==getIntent().getLongExtra("notificationOwner",0))next.putExtra("push",true);
+        startActivity(next);finish();
     }
     private Class<?> destination(){
         if(AppContainer.REPOSITORY.isOwner())return com.tksport.app.presentation.home.OwnerActivity.class;

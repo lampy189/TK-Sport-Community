@@ -81,6 +81,11 @@ public class RefereeActivity extends PlayerPage {
         if(mode==6)day=iso(Calendar.getInstance(VN));
         if(saved!=null){day=saved.getString("day","");week=saved.getString("week","");filter=saved.getInt("filter");}
         super.onCreate(saved);
+        new WorkNotices(this,findViewById(R.id.ticket_toolbar),"Referee",mode==7,mode==7?snapshot->{
+            if(!busy&&snapshot.optJSONArray("items")!=null){
+                page.removeAllViews();render(snapshot.optJSONArray("items"));
+            }
+        }:null);
         model.state.observe(this,state->{
             if(state!=null&&state.error!=null){
                 notice.setVisibility(View.VISIBLE);
@@ -124,6 +129,7 @@ public class RefereeActivity extends PlayerPage {
     private void logout(){
         new MaterialAlertDialogBuilder(this).setMessage("Đăng xuất tài khoản trọng tài?")
             .setNegativeButton("Ở lại",null).setPositiveButton("Đăng xuất",(d,w)->model.run("exit",()->{
+                SportMessagingService.signOut(getApplicationContext());
                 try{AppContainer.REPOSITORY.logout();}catch(Exception ignored){}
                 return "exit";
             })).show();
@@ -163,13 +169,15 @@ public class RefereeActivity extends PlayerPage {
     @Override void render(Object data){
         notice.setVisibility(View.GONE);
         if("exit".equals(data)){
-            SportMessagingService.signOut(this);
             startActivity(new Intent(this,LoginActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK|Intent.FLAG_ACTIVITY_NEW_TASK));return;
         }
         JSONObject o=data instanceof JSONObject?(JSONObject)data:null;
         JSONArray a=data instanceof JSONArray?(JSONArray)data:null;
         switch(mode){
             case 0:{
+                if(getIntent().getBooleanExtra("push",false)){
+                    getIntent().removeExtra("push");open(7,body(),0);
+                }
                 LinearLayout hello=card();
                 line(hello,"Chào "+s(o,"fullName"),R.drawable.ic_people);
                 line(hello,s(o,"email"),0);
@@ -486,7 +494,12 @@ public class RefereeActivity extends PlayerPage {
             }));
             String type=s(row,"referenceType");
             int target="referee_shift_assigned".equals(type)?1:"referee_skill_exception".equals(type)?4:"referee_rating_appeal".equals(type)?5:0;
-            if(target!=0)button(b,LABEL[target],()->open(target,body(),0));
+            if(target!=0)button(b,LABEL[target],()->{
+                if("unread".equals(s(row,"status")))model.run("change",()->{
+                    AppContainer.REPOSITORY.markRead(row.getLong("id"));return true;
+                });
+                open(target,body(),0);
+            });
         }
     }
     private int quantity(EditText e,int fallback){

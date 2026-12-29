@@ -326,8 +326,8 @@ public class MainActivity extends AppCompatActivity {
         empty(list);
     }
 
-    @Override protected void onResume(){super.onResume();notices.start();}
+    @Override protected void onResume(){super.onResume();push.update();}
     @Override protected void onPause(){notices.stop();super.onPause();}
-    @Override protected void onDestroy(){notices.close();if(images!=null)images.close();if(profilePanel!=null)profilePanel.close();super.onDestroy();}
+    @Override protected void onDestroy(){if(images!=null)images.close();if(profilePanel!=null)profilePanel.close();super.onDestroy();}
     @Override protected void onSaveInstanceState(Bundle state){state.putInt("tab",selectedTab);state.putBoolean("sport",pickleball);super.onSaveInstanceState(state);}
 }

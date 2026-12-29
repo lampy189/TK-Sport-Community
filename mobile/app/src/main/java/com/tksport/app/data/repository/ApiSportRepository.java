@@ -23,6 +23,8 @@ public final class ApiSportRepository implements SportRepository {
     @Override public void login(String token,long center)throws Exception{post("/api/auth/mobile/google",new JSONObject().put("idToken",token).put("venueId",center));requirePlayer();}
     @Override public void developmentLogin(String email,long center)throws Exception{post("/api/auth/dev-login",new JSONObject().put("email",email).put("venueId",center).put("portal","player"));requirePlayer();}
     private volatile boolean referee,staff,manager,owner;
+    private volatile long accountId;
+    public long accountId(){return accountId;}
     public boolean isOwner(){return owner;}
     public boolean isManager(){return manager;}
     public boolean isStaff(){return staff;}
@@ -48,6 +50,7 @@ public final class ApiSportRepository implements SportRepository {
     }
     public JSONObject mobileAccount()throws Exception{
         JSONObject me=get("/api/auth/me");
+        accountId=me.optLong("id");
         referee="Referee".equalsIgnoreCase(me.optString("role"));
         staff="Staff".equalsIgnoreCase(me.optString("role"));
         manager="Manager".equalsIgnoreCase(me.optString("role"));

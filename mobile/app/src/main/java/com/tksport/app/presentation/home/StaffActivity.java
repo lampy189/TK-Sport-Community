@@ -22,6 +22,7 @@ public class StaffActivity extends PlayerPage {
         super.onCreate(saved);
         MaterialToolbar bar=findViewById(R.id.ticket_toolbar);
         bar.setNavigationIcon(null);
+        new WorkNotices(this,bar,role(),false,null);
         findViewById(R.id.ticket_refresh).setVisibility(android.view.View.GONE);
         bar.getMenu().add("Tải lại").setIcon(R.drawable.ic_refresh)
             .setShowAsActionFlags(android.view.MenuItem.SHOW_AS_ACTION_ALWAYS)
@@ -33,6 +34,7 @@ public class StaffActivity extends PlayerPage {
             new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
                 .setMessage("Đăng xuất tài khoản?").setNegativeButton("Ở lại",null)
                 .setPositiveButton("Đăng xuất",(d,w)->model.run("logout",()->{
+                SportMessagingService.signOut(getApplicationContext());
                 try{AppContainer.REPOSITORY.logout();}catch(Exception ignored){}
                 return "logout";
             })).show();return true;
@@ -57,7 +59,6 @@ public class StaffActivity extends PlayerPage {
     }
     @Override void render(Object data){
         if("logout".equals(data)){
-            SportMessagingService.signOut(this);
             startActivity(new Intent(this,LoginActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TASK));
             finish();return;
         }
@@ -66,6 +67,10 @@ public class StaffActivity extends PlayerPage {
         line(header,"Chào "+me.optString("fullName"),R.drawable.ic_people);
         centerHeader(header,me);
         menu(header);
+        if(getIntent().getBooleanExtra("push",false)){
+            getIntent().removeExtra("push");
+            startActivity(WorkNotices.inbox(this,role()));
+        }
     }
     void centerHeader(LinearLayout header,JSONObject me){
         line(header,me.optString("center",me.optString("email")),0);

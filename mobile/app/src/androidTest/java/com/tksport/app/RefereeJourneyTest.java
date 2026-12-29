@@ -28,6 +28,7 @@ public class RefereeJourneyTest {
     private final List<String> unexpected=Collections.synchronizedList(new ArrayList<>());
     private static final Class<?> REF=RefereeActivity.class;
     private volatile JSONObject last;
+    private volatile boolean noticeRead;
     private static final String GAME="{id:11,sessionId:11,name:'Badminton',court:'Sân 1',sportName:'Badminton',courtName:'Sân 1',sessionDate:'2099-01-01',startTime:'18:00:00',endTime:'20:00:00',referees:[{id:7,accepted:false}]}";
     @Before public void start(){
         VariantApi.fixture=new ApiClient(){
@@ -45,6 +46,7 @@ public class RefereeJourneyTest {
                     if(path.equals("/api/notifications"))return "{items:[{id:1,status:'unread',title:'Phân công',referenceType:'referee_shift_assigned'}]}";
                 }
                 if(method.equals("POST")){
+                    if(path.equals("/api/notifications/1/read")){noticeRead=true;return "{}";}
                     if(path.equals("/api/auth/dev-login")){last=body;return "{role:'Referee'}";}
                     if(path.equals("/api/v1/commerce/payment/check-in/inspect"))return "{ticketId:8,ticketCode:'ABC',holderName:'An',groupSeats:[{ticketId:8,holderName:'An'},{ticketId:9,holderName:'Lan'}]}";
                     if(path.equals("/api/v1/commerce/payment/check-in/confirm")){last=body;return "{ticketId:8,ticketCode:'ABC',holderName:'An',checkedIn:true}";}
@@ -186,5 +188,6 @@ public class RefereeJourneyTest {
     }
     @Test public void notification(){
         press("Thông báo");text(REF,"Phân công",false);press("Ca của tôi");text(REF,"Nhận ca",false);
+        assertTrue(noticeRead);
     }
 }

@@ -43,11 +43,19 @@ public class ApiClient {
 
     public static okhttp3.OkHttpClient transport() { return HTTP; }
 
+    private final java.util.concurrent.ConcurrentMap<Thread,okhttp3.Call> streams=new java.util.concurrent.ConcurrentHashMap<>();
+    public void cancelNotifications(Thread thread){
+        if(thread==null)return;
+        okhttp3.Call active=streams.get(thread);
+        if(active!=null)active.cancel();
+    }
     public void watchNotifications(java.util.function.Consumer<JSONObject> receive) throws Exception {
         URI uri=URI.create(BuildConfig.API_BASE_URL+"/api/notifications/stream");
         okhttp3.Request request=new okhttp3.Request.Builder().url(uri.toString())
                 .header("Accept","text/event-stream").header("Cookie",cookieHeader(uri)).build();
-        try(okhttp3.Response response=HTTP.newCall(request).execute()){
+        okhttp3.Call call=HTTP.newCall(request);
+        streams.put(Thread.currentThread(),call);
+        try(okhttp3.Response response=call.execute()){
             if(response.code()!=200)throw new ApiException(response.code(),"Không thể cập nhật thông báo.");
             try(BufferedReader reader=new BufferedReader(response.body().charStream())){
                 String line;
@@ -55,7 +63,7 @@ public class ApiClient {
                     if(line.startsWith("data:"))receive.accept(new JSONObject(line.substring(5).trim()));
                 }
             }
-        }
+        }finally{streams.remove(Thread.currentThread());}
     }
     public byte[] supportImage(long ticket,long message) throws Exception {
         if(ticket<=0||message<=0)throw new IOException("Ảnh không hợp lệ.");

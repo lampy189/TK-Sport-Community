@@ -20,8 +20,6 @@ final class NotificationPanel {
     private final Consumer<Intent> launch;
     private final Runnable unauthorized;
     private final CommunityRepository repo=new CommunityRepository(AppContainer.API);
-    private final ExecutorService stream=Executors.newSingleThreadExecutor();
-    private Future<?> watcher;
     private final LinearLayout list;
     private final TextView network;
     private final CheckBox unread;
@@ -39,37 +37,13 @@ final class NotificationPanel {
         all.setEnabled(false);
         all.setOnClickListener(v->mark(0,null));
         unread.setOnCheckedChangeListener((v,c)->render());
+        new NoticeFeed(screen,this::apply,()->{
+            BottomNavigationView nav=screen.findViewById(R.id.bottom_navigation);
+            nav.setSelectedItemId(R.id.nav_notifications);
+        },unauthorized,()->network.setText(R.string.offline_notice));
     }
 
-    void start(){
-        if(watcher!=null)return;
-        int token=++version;
-        watcher=stream.submit(()->{
-            while(token==version&&!Thread.currentThread().isInterrupted()){
-                try {
-                    AppContainer.API.watchNotifications(page->screen.runOnUiThread(()->{
-                        if(token==version)apply(page);
-                    }));
-                } catch(Exception failure) {
-                    if(token!=version)return;
-                    if(failure instanceof ApiException&&((ApiException)failure).status==401){
-                        screen.runOnUiThread(()->{if(token==version)unauthorized.run();});
-                        return;
-                    }
-                    screen.runOnUiThread(()->{if(token==version)network.setText(R.string.offline_notice);});
-                }
-                if(token!=version)return;
-                try{Thread.sleep(3000);}catch(InterruptedException ended){return;}
-            }
-        });
-    }
-    void stop(){
-        version++;
-        if(watcher!=null)watcher.cancel(true);
-        watcher=null;
-        marking=false;
-    }
-    void close(){stop();stream.shutdownNow();}
+    void stop(){version++;marking=false;}
 
     void apply(JSONObject page){
         network.setText("");
@@ -143,7 +117,10 @@ final class NotificationPanel {
                 status.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_done,0,0,0);
             }
             card.findViewById(R.id.notification_time).setVisibility(View.GONE);
-            card.findViewById(R.id.notification_body).setVisibility(View.GONE);
+            TextView description=card.findViewById(R.id.notification_body);
+            String detail=field(row,"description");
+            description.setText(detail);
+            description.setVisibility(detail.isEmpty()||detail.equals(field(row,"title"))?View.GONE:View.VISIBLE);
             View read=card.findViewById(R.id.notification_read);
             read.setVisibility(seen?View.GONE:View.VISIBLE);
             read.setOnClickListener(v->mark(row.optLong("id"),null));

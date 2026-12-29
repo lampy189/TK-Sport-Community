@@ -71,6 +71,10 @@ public final class StaffModuleActivity extends AppCompatActivity {
         MaterialToolbar bar=findViewById(R.id.staff_bar);
         bar.setTitle(titles[page]);bar.setNavigationOnClickListener(v->finish());
         view=findViewById(R.id.staff_view);
+        boolean inbox=page==titles.length-1;
+        new WorkNotices(this,bar,role(),inbox,inbox?snapshot->{
+            if(channel!=null)view.evaluateJavascript("window.dispatchEvent(new Event('focus'))",null);
+        }:null);
         WebSettings settings=view.getSettings();
         settings.setAllowFileAccess(false);settings.setAllowContentAccess(false);
         settings.setJavaScriptEnabled(true);settings.setDomStorageEnabled(false);

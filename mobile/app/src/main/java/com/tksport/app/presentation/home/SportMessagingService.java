@@ -55,14 +55,26 @@ public final class SportMessagingService extends FirebaseMessagingService {
         }
     }
 
-    @Override public void onNewToken(String token){
-        Context ctx=getApplicationContext();
+    public static void restore(Context ctx,long id){
+        if(id<=0||prefs(ctx).getLong("owner",0)!=id||!ready(ctx)||!allowed(ctx))return;
+        Context app=ctx.getApplicationContext();
+        FirebaseMessaging.getInstance().getToken().addOnCompleteListener(task->{
+            if(task.isSuccessful()&&prefs(app).getLong("owner",0)==id)registerCurrent(app,task.getResult());
+        });
+    }
+    @Override public void onNewToken(String token){registerCurrent(getApplicationContext(),token);}
+    private static void registerCurrent(Context ctx,String token){
         long expected=prefs(ctx).getLong("owner",0);
         if(expected==0||!allowed(ctx))return;
         AppContainer.IO.execute(()->{
             try{
                 if(prefs(ctx).getLong("owner",0)==expected&&currentUser()==expected){
+                    String old=prefs(ctx).getString("token","");
                     new SupportRepository(AppContainer.API).register(token);
+                    if(!old.isEmpty()&&!old.equals(token)){
+                        try{AppContainer.API.request("DELETE","/api/notifications/device",new JSONObject().put("token",old),null);}
+                        catch(Exception ignored){}
+                    }
                     if(prefs(ctx).getLong("owner",0)==expected)prefs(ctx).edit().putString("token",token).apply();
                 }
             }catch(Exception ignored){ /* Re-register at the next authenticated launch. */ }
@@ -74,10 +86,13 @@ public final class SportMessagingService extends FirebaseMessagingService {
         channel(this);
         Map<String,String> data=message.getData();
         int id=message.getMessageId()==null?data.hashCode():message.getMessageId().hashCode();
-        Intent open=new Intent(this,MainActivity.class).putExtra("push",true)
-                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_NEW_TASK);
+        long owner=prefs(this).getLong("owner",0);
+        if(owner<=0)return;
+        Intent open=new Intent(this,com.tksport.app.presentation.auth.LoginActivity.class)
+                .putExtra("notificationOwner",owner).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TASK);
         PendingIntent action=PendingIntent.getActivity(this,id,open,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
         String title=data.get("title"),body=data.get("body");
+        if(owner!=prefs(this).getLong("owner",0))return;
         Notification safe=new NotificationCompat.Builder(this,CHANNEL).setSmallIcon(R.drawable.ic_nav_notifications)
                 .setContentTitle(getString(R.string.app_name)).setContentText(getString(R.string.push_notice)).build();
         Notification notification=new NotificationCompat.Builder(this,CHANNEL)
