@@ -128,6 +128,7 @@ public class RatingTicketIsolationTests
         });
         db.Payments.Add(new Payment
             { Id = 1, Order = order, PayerId = 9, AmountVnd = 100, Status = paymentStatus, ReferenceCode = "PAYMENT", Method = "test" });
+        db.AuditLogs.Add(new AuditLog { EntityType = "Ticket", EntityId = 1, Action = "assessment_requested" });
         db.TicketFunding.Add(new TicketFunding { Id = 1, TicketId = 2, PaymentId = 1, AmountVnd = 100 });
         await db.SaveChangesAsync();
         return db;
@@ -147,7 +148,9 @@ public class RatingTicketIsolationTests
         Assert.False(funding.Retired);
         Assert.Empty(await db.Refunds.ToListAsync());
         Assert.Empty(await db.Notifications.ToListAsync());
-        Assert.False(await db.AuditLogs.AnyAsync(a => a.EntityType == "Ticket"));
+        var consent = Assert.Single(await db.AuditLogs.Where(a => a.EntityType == "Ticket").ToListAsync());
+        Assert.Equal("assessment_requested", consent.Action);
+        Assert.Equal(1, consent.EntityId);
     }
 }
 
@@ -157,13 +160,15 @@ public class TransactionlessRepository<T> : DispatchProxy where T : class
 {
     private T target = null!;
     private Sep490Context db = null!;
+    private Func<MethodInfo, object?[]?, Task?>? intercept;
 
-    public static T Create(T target, Sep490Context db)
+    public static T Create(T target, Sep490Context db, Func<MethodInfo, object?[]?, Task?>? intercept = null)
     {
         var proxy = Create<T, TransactionlessRepository<T>>();
         var wrapper = (TransactionlessRepository<T>)(object)proxy;
         wrapper.target = target;
         wrapper.db = db;
+        wrapper.intercept = intercept;
         return proxy;
     }
 
@@ -172,6 +177,8 @@ public class TransactionlessRepository<T> : DispatchProxy where T : class
         if (method!.Name is "MutateAsync" or "Write")
             return GetType().BaseType!.GetMethod(nameof(RunAsync), BindingFlags.Instance | BindingFlags.NonPublic)!
                 .MakeGenericMethod(method.GetGenericArguments()).Invoke(this, new[] { args![0], method.Name == "Write" });
+        if (intercept?.Invoke(method, args) is { } intercepted)
+            return intercepted;
         try { return method.Invoke(target, args); }
         catch (TargetInvocationException e) when (e.InnerException != null)
         {

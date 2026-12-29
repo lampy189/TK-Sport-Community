@@ -56,7 +56,7 @@ public sealed class SqlProfileStore(string connectionString, be_da.Application.I
             SELECT p.id, u.id AS user_id, u.full_name, p.avatar_url, p.gender, p.date_of_birth
             FROM dbo.players p
             JOIN dbo.users u ON u.id = p.user_id
-            WHERE p.id = @playerId AND u.deleted_at IS NULL;
+            WHERE p.id = @playerId AND u.deleted_at IS NULL AND u.email NOT LIKE '%@counter.invalid';
             """, connection);
         cmd.Parameters.Add("@playerId", SqlDbType.BigInt).Value = playerId;
         long targetUserId;

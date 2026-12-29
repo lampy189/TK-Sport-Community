@@ -79,8 +79,8 @@ public sealed class ZaloBookingService(SqlZaloStore store, IZaloIntentInterprete
                     return new("Cơ sở phục vụ đã thay đổi. Bạn hãy tìm và chọn lại vé.");
                 if(state.Selected is null || state.QuoteExpiresAt is null || state.QuoteExpiresAt<=clock.GetUtcNow())
                     return new("Chưa có báo giá còn hiệu lực để xác nhận. Bạn hãy chọn lại vé.");
-                if(state.Name is null || state.Score is null || state.ScoreSportId!=state.Selected.SportId) return Quote(state);
-                var user=await store.EnsurePlayerAsync(c,work,state.Name,state.Selected.SportId,state.Score.Value,ct);
+                if(state.Name is null) return Quote(state);
+                var user=await store.EnsurePlayerAsync(c,work,state.Name,state.Selected.SportId,state.ScoreSportId==state.Selected.SportId ? state.Score : null,ct);
                 var result=await Sessions().RegisterZaloAsync(user,new(work.CustomerId,work.MessageId,state.Selected,state.QuoteExpiresAt.Value),ct);
                 state.QuoteExpiresAt=null;
                 if(!result.Success || result.OrderId is null)
@@ -107,15 +107,14 @@ public sealed class ZaloBookingService(SqlZaloStore store, IZaloIntentInterprete
     {
         state.QuoteExpiresAt=null;
         if(string.IsNullOrWhiteSpace(state.Name)) return new("Bạn cho tôi tên người tham gia nhé. Thông tin đặt vé sẽ được lưu để sân kiểm tra khi đến chơi.");
-        if(state.Score is null) return new($"Bạn tự chấm trình độ {state.Selected!.SportName} bao nhiêu trên thang 1–10? 1–2: Yếu; 3–4: Trung bình; 5–6: Trung bình khá; 7–8: Khá; 9–10: Tốt. Đây là mức tự khai, chưa được trọng tài đánh giá.");
         state.QuoteExpiresAt=clock.GetUtcNow().AddMinutes(5);
-        return new($"Xác nhận 1 vé: {Describe(state.Selected!)}. Người chơi: {state.Name}; tự khai {OverallSkillScore.FromStoredScore(state.Score.Value)}/10. Báo giá có hiệu lực 5 phút. Sau khi giữ chỗ, thanh toán trong tối đa 15 phút và trước giờ chơi. Bạn đồng ý đăng ký không?");
+        return new($"Xác nhận 1 vé: {Describe(state.Selected!)}. Người chơi: {state.Name}{(state.Score is int score ? $"; tự khai {OverallSkillScore.FromStoredScore(score)}/10" : "")}. Báo giá có hiệu lực 5 phút. Sau khi giữ chỗ, thanh toán trong tối đa 15 phút và trước giờ chơi. Bạn đồng ý đăng ký không?");
     }
     public bool Available(SessionSummary s) => s.AvailableSlots>0 && s.PriceVnd>0
         && s.Status.ToLowerInvariant() is ("open" or "published")
         && new DateTimeOffset(s.SessionDate.ToDateTime(TimeOnly.FromTimeSpan(s.StartTime)),TimeSpan.FromHours(7))>clock.GetUtcNow();
     private static string Label(string text,int limit) => text.Replace('\r',' ').Replace('\n',' ') is var clean && clean.Length>limit ? clean[..limit]+"…" : clean;
-    public static string Describe(SessionSummary s) => $"Mã {s.Id}: {Label(s.SportName,25)}, {Label(s.VenueName,65)}, {Label(s.CourtName,40)}, {s.SessionDate:dd/MM}, {s.StartTime:hh\\:mm}–{s.EndTime:hh\\:mm}, {SessionSkillRange.Title(s.Band)}, {s.PriceVnd:N0}đ";
+    public static string Describe(SessionSummary s) => $"Mã {s.Id}: {Label(s.SportName,25)}, {Label(s.VenueName,65)}, {Label(s.CourtName,40)}, {s.SessionDate:dd/MM}, {s.StartTime:hh\\:mm}–{s.EndTime:hh\\:mm}, {s.PriceVnd:N0}đ";
     private async Task<ZaloOutgoing> CheckoutAsync(SqlConnection c,ZaloWork work,ZaloConversation state,CancellationToken ct)
     {
         var user=await store.UserAsync(c,work.CustomerId,ct) ?? throw new InvalidOperationException("Missing channel identity");

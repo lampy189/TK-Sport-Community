@@ -21,6 +21,16 @@ namespace TKSC.Api.Tests;
 public sealed class SessionTests
 {
     [Fact]
+    public async Task FlexibleRentalSearchBindsMinutePrecisionAndWeeklyRepetitions()
+    {
+        await using var app = new SessionApp();
+        using var client = app.Client();
+        var response = await client.GetAsync("/api/sessions/court-availability?date=2030-03-10&start=09:15&end=10:45&people=4&weeks=3");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(new CourtRentalSearch(new(2030, 3, 10), new(9, 15), new(10, 45), 4, 3), app.SessionStore.RentalSearch);
+    }
+
+    [Fact]
     public async Task GetTimeSlots_Anonymous_ReturnsConfiguredVenueTimeSlotsOrderedByStartTime()
     {
         await using var app = new SessionApp();
@@ -555,6 +565,14 @@ internal sealed class FakeSessionAccounts : IAccountStore
 
 internal sealed class FakeSessionStore : ISessionStore
 {
+    public CourtRentalSearch? RentalSearch { get; private set; }
+
+    public Task<RentalAvailability> SearchRentalsAsync(CourtRentalSearch search, CancellationToken ct)
+    {
+        RentalSearch = search;
+        return Task.FromResult(new RentalAvailability(30, 240, []));
+    }
+
     public List<TimeSlotSummary> TimeSlots { get; } = new()
     {
         new(1, new TimeSpan(8, 0, 0), new TimeSpan(10, 0, 0), "08:00 - 10:00"),

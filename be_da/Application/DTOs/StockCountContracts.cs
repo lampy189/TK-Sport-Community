@@ -11,7 +11,8 @@ public sealed record CreateStockCountRequest(
     [property: JsonRequired] long StockVersion,
     string? UnitName = null,
     string? Reason = null,
-    string? Evidence = null);
+    string? Evidence = null,
+    byte[]? EvidenceImage = null);
 
 // ExpectedDifference: the difference the approver looked at; a changed proposal needs a new review (UC-44 A3).
 public sealed record StockCountDecisionRequest(string? Note = null, int? ExpectedDifference = null);
@@ -19,7 +20,8 @@ public sealed record StockCountDecisionRequest(string? Note = null, int? Expecte
 public sealed record StockCountView(long Id, long ProductId, string Sku, string Name, int SystemQuantity, int CountedQuantity, int Difference,
     string? EnteredUnit, int? EnteredQuantity, string Status, string? Reason, string? Evidence,
     long CountedBy, string CountedByName, DateTimeOffset? CountedAt, long? DecidedBy, string? DecidedByName, DateTimeOffset? DecidedAt,
-    string? DecisionNote, long? AppliedMovementId, string BaseUnit, int CurrentOnHand, long? StockVersion);
+    string? DecisionNote, long? AppliedMovementId, string BaseUnit, int CurrentOnHand, long? StockVersion,
+    bool HasEvidenceImage = false);
 
 public sealed record StockCountResult(bool Success, string? ErrorCode, string? Message, StockCountView? Count = null, StockCountSheet? Sheet = null)
 {

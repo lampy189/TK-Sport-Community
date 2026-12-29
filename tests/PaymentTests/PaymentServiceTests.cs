@@ -267,8 +267,30 @@ public class PaymentServiceTests
         Assert.Equal(409, (await Assert.ThrowsAsync<PaymentException>(() => service.ExecuteAsync("TK-test", 10, true, true))).StatusCode);
         Assert.Null(ticket.CheckedInBy); Assert.Empty(repo.Audits);
     }
+    [Theory]
+    [InlineData(1, 21, "not_ready")]
+    [InlineData(-1, 17, "completed")]
+    [InlineData(0, 17, "not_ready")]
+    [InlineData(0, 18, "ready")]
+    [InlineData(0, 19, "ready")]
+    [InlineData(0, 20, "completed")]
+    public async Task AssignedSessionConditionUsesDateAndVenueTime(int dayOffset, int localHour, string expected)
+    {
+        var (_, repo, _) = Setup();
+        var localNow = new DateTimeOffset(2026, 10, 20, localHour, 0, 0, TimeSpan.FromHours(7));
+        repo.SessionDate = DateOnly.FromDateTime(localNow.DateTime).AddDays(dayOffset);
+        var service = new TicketCheckInService(repo, new Clock(localNow.ToUniversalTime()));
+
+        var session = Assert.Single(await service.GetAssignedSessionsAsync(10));
+
+        Assert.Equal(expected, session.ConditionCode);
+    }
+
     private static readonly DateTimeOffset Now = DateTimeOffset.Parse("2026-10-20T10:00:00Z");
-    private sealed class Clock : TimeProvider { public override DateTimeOffset GetUtcNow() => Now; }
+    private sealed class Clock(DateTimeOffset? utcNow = null) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => utcNow ?? Now;
+    }
     private static (PaymentService Service, Repository Repo, Gateway Gateway) Setup()
     {
         var repo = new Repository();
@@ -486,6 +508,8 @@ public class PaymentServiceTests
             new AssignedSessionSummary(1, "Cầu lông", "Sân 1", "TK Sport", SessionDate, new TimeOnly(18, 0), new TimeOnly(20, 0), "Open", "B1", 8, 0, Assigned, "ready", "Buổi đang mở, có thể điểm danh người chơi.")
         ]);
         public Task<IReadOnlyList<CheckInRosterEntry>?> GetSessionRosterAsync(long sessionId, long actorId) => Task.FromResult<IReadOnlyList<CheckInRosterEntry>?>(sessionId == 1 ? [] : null);
+        public Task SendCheckInReminderAsync(long sessionId, long ticketId, long refereeId, TimeProvider clock, CancellationToken ct) => throw new NotSupportedException();
+        public Task QueueUpcomingSessionRemindersAsync(TimeProvider clock, CancellationToken ct) => throw new NotSupportedException();
         public Task<CheckInContext?> GetCheckInContextAsync(string code, long actorId) => Task.FromResult<CheckInContext?>(
             new CheckInContext(1, Order.Id, SessionDate, new TimeOnly(20, 0), "Open", Assigned, "Người chơi", "Cầu lông", "Sân 1", new TimeOnly(18, 0), 1));
         public Task<bool> HasPendingChangeAsync(long ticketId) => Task.FromResult(false);

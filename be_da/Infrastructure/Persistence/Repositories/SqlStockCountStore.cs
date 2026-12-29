@@ -13,7 +13,7 @@ public sealed class SqlStockCountStore(string connectionString, be_da.Applicatio
         SELECT sc.id, si.product_id, p.sku, p.name, ISNULL(sc.system_quantity, 0), sc.counted_quantity, ISNULL(sc.difference, 0),
                sc.entered_unit, sc.entered_quantity, sc.status, sc.reason, sc.evidence, sc.counted_by, ISNULL(cu.full_name, N''),
                sc.counted_at, sc.approved_by, du.full_name, sc.decided_at, sc.decision_note, sc.applied_movement_id,
-               ISNULL(bu.unit_name, N'Cái'), si.quantity_on_hand, sc.stock_version
+               ISNULL(bu.unit_name, N'Cái'), si.quantity_on_hand, sc.stock_version, /*evidence-image*/
         FROM dbo.stock_counts sc
         JOIN dbo.stock_items si ON si.id = sc.stock_item_id
         JOIN dbo.products p ON p.id = si.product_id
@@ -36,6 +36,8 @@ public sealed class SqlStockCountStore(string connectionString, be_da.Applicatio
     public async Task<StockCountResult> CreateAsync(CreateStockCountRequest request, long staffUserId, CancellationToken cancellationToken)
     {
         await using var connection = await OpenAsync(cancellationToken);
+        if (request.EvidenceImage is not null && !await HasImageStorageAsync(connection, null, cancellationToken))
+            return StockCountResult.Fail("EVIDENCE_STORAGE_UNAVAILABLE", "Máy chủ chưa hỗ trợ lưu ảnh kiểm kê.");
         await using var transaction = (SqlTransaction)await connection.BeginTransactionAsync(cancellationToken);
         // Status: 0 saved, 1 product/stock missing, 2 stock changed since the sheet was loaded, 3 reason required,
         // 9 unknown unit, 10 too large.
@@ -100,6 +102,16 @@ public sealed class SqlStockCountStore(string connectionString, be_da.Applicatio
                 _ => StockCountResult.Fail("QUANTITY_TOO_LARGE", "Số lượng quy đổi vượt giới hạn cho phép.")};
         }
 
+        if (request.EvidenceImage is { } bytes)
+        {
+            await using var image = new SqlCommand("""
+                INSERT dbo.stock_count_images (count_id, image_data, content_type) VALUES (@id, @data, @type);
+                """, connection, transaction);
+            image.Parameters.Add("@id", SqlDbType.BigInt).Value = id;
+            image.Parameters.Add("@data", SqlDbType.VarBinary, -1).Value = bytes;
+            image.Parameters.Add("@type", SqlDbType.VarChar, 20).Value = ImageUploadRules.DetectContentType(bytes)!;
+            await image.ExecuteNonQueryAsync(cancellationToken);
+        }
         var view = await LoadCountAsync(connection, transaction, id, null, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return StockCountResult.Ok(view!);
@@ -108,7 +120,8 @@ public sealed class SqlStockCountStore(string connectionString, be_da.Applicatio
     public async Task<IReadOnlyList<StockCountView>> ListAsync(string? status, long? productId, CancellationToken cancellationToken)
     {
         await using var connection = await OpenAsync(cancellationToken);
-        await using var command = new SqlCommand(CountSelect + """
+        var select = await CountSelectAsync(connection, null, cancellationToken);
+        await using var command = new SqlCommand(select + """
 
               AND (@status IS NULL OR sc.status = @status)
               AND (@productId IS NULL OR si.product_id = @productId)
@@ -129,6 +142,25 @@ public sealed class SqlStockCountStore(string connectionString, be_da.Applicatio
     {
         await using var connection = await OpenAsync(cancellationToken);
         return await LoadCountAsync(connection, null, id, Venue, cancellationToken);
+    }
+
+    public async Task<ProductImage?> GetEvidenceImageAsync(long id, CancellationToken cancellationToken)
+    {
+        await using var connection = await OpenAsync(cancellationToken);
+        if (!await HasImageStorageAsync(connection, null, cancellationToken))
+            return null;
+        await using var command = new SqlCommand("""
+            SELECT img.image_data, img.content_type
+            FROM dbo.stock_count_images img
+            JOIN dbo.stock_counts sc ON sc.id = img.count_id
+            JOIN dbo.stock_items si ON si.id = sc.stock_item_id
+            JOIN dbo.products p ON p.id = si.product_id
+            WHERE sc.id = @id AND (@venue IS NULL OR p.venue_id = @venue);
+            """, connection);
+        command.Parameters.Add("@id", SqlDbType.BigInt).Value = id;
+        AddVenue(command, Venue);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        return await reader.ReadAsync(cancellationToken) ? new ProductImage(reader.GetFieldValue<byte[]>(0), reader.GetString(1)) : null;
     }
 
     // UC-44: an independent person approves or rejects. Approval posts one Adjustment movement linked to the count;
@@ -339,7 +371,8 @@ public sealed class SqlStockCountStore(string connectionString, be_da.Applicatio
 
     private static async Task<StockCountView?> LoadCountAsync(SqlConnection connection, SqlTransaction? transaction, long id, long? venue, CancellationToken cancellationToken)
     {
-        await using var command = new SqlCommand(CountSelect + "\n  AND sc.id = @id;", connection, transaction);
+        var select = await CountSelectAsync(connection, transaction, cancellationToken);
+        await using var command = new SqlCommand(select + "\n  AND sc.id = @id;", connection, transaction);
         command.Parameters.Add("@id", SqlDbType.BigInt).Value = id;
         AddVenue(command, venue);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
@@ -349,6 +382,20 @@ public sealed class SqlStockCountStore(string connectionString, be_da.Applicatio
     private static StockCountView ReadCount(SqlDataReader r) => new(r.GetInt64(0), r.GetInt64(1), r.GetString(2), r.GetString(3), r.GetInt32(4), r.GetInt32(5), r.GetInt32(6),
         r.IsDBNull(7) ? null : r.GetString(7), r.IsDBNull(8) ? null : r.GetInt32(8), r.GetString(9), r.IsDBNull(10) ? null : r.GetString(10), r.IsDBNull(11) ? null : r.GetString(11),
         r.GetInt64(12), r.GetString(13), r.IsDBNull(14) ? null : r.GetDateTimeOffset(14), r.IsDBNull(15) ? null : r.GetInt64(15), r.IsDBNull(16) ? null : r.GetString(16),
-        r.IsDBNull(17) ? null : r.GetDateTimeOffset(17), r.IsDBNull(18) ? null : r.GetString(18), r.IsDBNull(19) ? null : r.GetInt64(19), r.GetString(20), r.GetInt32(21), r.IsDBNull(22) ? null : r.GetInt64(22));
+        r.IsDBNull(17) ? null : r.GetDateTimeOffset(17), r.IsDBNull(18) ? null : r.GetString(18), r.IsDBNull(19) ? null : r.GetInt64(19), r.GetString(20), r.GetInt32(21), r.IsDBNull(22) ? null : r.GetInt64(22), r.GetBoolean(23));
+
+    private static async Task<string> CountSelectAsync(SqlConnection connection, SqlTransaction? transaction, CancellationToken ct)
+    {
+        var evidence = await HasImageStorageAsync(connection, transaction, ct)
+            ? "CONVERT(bit, CASE WHEN EXISTS (SELECT 1 FROM dbo.stock_count_images img WHERE img.count_id = sc.id) THEN 1 ELSE 0 END)"
+            : "CONVERT(bit, 0)";
+        return CountSelect.Replace("/*evidence-image*/", evidence);
+    }
+
+    private static async Task<bool> HasImageStorageAsync(SqlConnection connection, SqlTransaction? transaction, CancellationToken ct)
+    {
+        await using var command = new SqlCommand("SELECT OBJECT_ID(N'dbo.stock_count_images', N'U');", connection, transaction);
+        return await command.ExecuteScalarAsync(ct) is int;
+    }
     private static void AddVenue(SqlCommand command, long? venue) => command.Parameters.Add("@venue", SqlDbType.BigInt).Value = (object? )venue ?? DBNull.Value;
 }

@@ -42,8 +42,6 @@ public sealed class InvitationRepository(IConfiguration configuration, IDataAcce
             JOIN dbo.sessions s ON s.id=i.session_id JOIN dbo.courts cr ON cr.id=s.court_id JOIN dbo.venues v ON v.id=cr.venue_id
             JOIN dbo.time_slots ts ON ts.id=s.time_slot_id JOIN dbo.sports sp ON sp.id=s.sport_id LEFT JOIN dbo.social_booking_orders o ON o.id=i.order_id LEFT JOIN dbo.tickets t ON t.id=i.ticket_id
             WHERE (i.inviter_id=@player OR i.invitee_id=@player)
-              AND (i.order_id IS NOT NULL OR i.payer_user_id IS NULL
-                   OR i.payer_user_id=(SELECT user_id FROM dbo.players WHERE id=i.invitee_id))
             ORDER BY i.id DESC;
             """, ("@player", playerId));
         var rows = new List<SessionInvitation>();
@@ -100,7 +98,7 @@ public sealed class InvitationRepository(IConfiguration configuration, IDataAcce
               AND NOT EXISTS (
                   SELECT 1 FROM dbo.invitations i WHERE i.session_id=s.id AND i.invitee_id=@player
                     AND (LOWER(i.status)='accepted' OR (LOWER(i.status)='pending'
-                         AND i.expires_at>SYSDATETIMEOFFSET() AND i.payer_user_id=p.user_id))
+                         AND i.expires_at>SYSDATETIMEOFFSET()))
               )
               AND ({WorkflowSql.InvitationEligibility}) IS NULL;
             """;

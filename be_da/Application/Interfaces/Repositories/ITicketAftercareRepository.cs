@@ -20,6 +20,7 @@ public interface ITicketAftercareRepository
     Task LoadLateEntryEligibilityAsync(Ticket ticket, DateTimeOffset now);
     Task<T> Transaction<T>(Func<Task<T>> work);
     Task LockOrder(long id);
+    Task<bool> HasAssessmentRequestAsync(long ticketId) => Task.FromResult(false);
     void AddAuditLogs(AuditLog value);
     void AddNotifications(IEnumerable<Notification> value);
     Task<Session?> SessionSessionsAsync(long id);
@@ -27,8 +28,6 @@ public interface ITicketAftercareRepository
     Task<long?> TicketTicketsAsync(long id);
     Task<Ticket> GetTicketDetailsAsync(long id);
     Task<bool> EligibilityPlayersExistsAsync(long playerId);
-    Task<bool> EligibilitySessionExceptionsExistsAsync(long playerId, Session session);
-    Task<PlayerSportProfile?> EligibilityPlayerSportProfilesAsync(long playerId, Session session);
     Task<bool> EligibilityTicketsExistsAsync(long playerId, Session session, long except, DateTimeOffset now);
     Task<List<TicketFunding>> FundingTicketFundingListAsync(Ticket t);
     Task<Payment?> FundingPaymentsAsync(Ticket t);

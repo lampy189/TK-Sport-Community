@@ -18,7 +18,9 @@ import {
 
 const icons = {
   "Trang chủ": House,
-  "Lịch social": CalendarDays,
+  "Đặt sân": CalendarDays,
+  "Xé vé": Ticket,
+  "Vé giờ lẻ": Ticket,
   "Thanh toán": CreditCard,
   "Vé của tôi": Ticket,
   "Hồ sơ kỹ năng": UserRound,
@@ -43,7 +45,6 @@ const icons = {
   "Kinh doanh": ChartNoAxesCombined,
   "Chính sách & giá": ClipboardList,
   "Bổ nhiệm quản lý": Users,
-  "Phê duyệt": ClipboardCheck,
   "Tài khoản & truy cập": ShieldCheck,
   "Cấu hình kỹ thuật": Settings2,
   "Sự cố": Activity,
