@@ -14,6 +14,6 @@ public sealed class RevenueService(IRevenueRepository repository) : IRevenueServ
         if (snapshot is null)
             return OperationResult.Missing(new { message = "Không tìm thấy Sport Center." });
         var days = Enumerable.Range(0, to.DayNumber - from.DayNumber + 1).Select(i => from.AddDays(i)).Select(d => snapshot.Rows.GetValueOrDefault(d, new RevenueDay(d, 0, 0, 0))).ToArray();
-        return OperationResult.Success(new { venueId, from, to, timeZone = "Asia/Ho_Chi_Minh", days, totals = new { social = days.Sum(d => d.Social), goods = days.Sum(d => d.Goods), refunds = days.Sum(d => d.Refunds), net = days.Sum(d => d.Net) }, unpostedPayments = snapshot.Unposted });
+        return OperationResult.Success(new { venueId, from, to, timeZone = "Asia/Ho_Chi_Minh", days, totals = RevenueFigures.Sum(days), centers = snapshot.Centers, unpostedPayments = snapshot.Unposted });
     }
 }

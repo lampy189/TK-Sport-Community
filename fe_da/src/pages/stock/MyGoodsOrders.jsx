@@ -1,3 +1,4 @@
+import VatSummary from '../../components/VatSummary';
 import PaginatedList from '../../components/ui/PaginatedList';
 import ProductPhoto from '../../components/ui/ProductPhoto';
 import { useEffect, useRef, useState } from "react";
@@ -150,6 +151,7 @@ export default function MyGoodsOrders({ embedded = false, refreshKey = 0, highli
                     {detail.expiresAt && <p>Hạn thanh toán: {new Date(detail.expiresAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}</p>}
                   </div>}
                 </section>}
+                <VatSummary vat={order.vat} />
                 <div className="my-order-foot">
                   <strong>{money(order.totalAmount)}</strong>
                   {payable(order) && (

@@ -1,3 +1,4 @@
+using TKSC.Domain.Payments;
 using TKSC.Domain.Exceptions;
 using TKSC.Application.DTOs;
 using TKSC.Domain.Entities;
@@ -53,18 +54,19 @@ public sealed class StoreService(IStoreRepository repository, TimeProvider clock
             var quantityOnHand = product.StockItem?.QuantityOnHand ?? 0;
             if (item.Quantity > quantityOnHand)
                 return OperationResult.Conflict(new { code = "stock_unavailable", message = $"Sản phẩm '{product.Name}' chỉ còn {quantityOnHand} trong kho. Vui lòng giảm số lượng đặt hàng." });
-            var rawSubtotal = (long)item.Quantity * product.UnitPriceVnd;
+            var unitPrice = VatBreakdown.Gross(product.UnitPriceVnd);
+            var rawSubtotal = item.Quantity * unitPrice;
             if (rawSubtotal <= 0 || rawSubtotal > int.MaxValue || (long)totalAmount + rawSubtotal > int.MaxValue)
                 return OperationResult.Invalid(new { code="invalid_total", message="Giá hoặc tổng đơn vượt giới hạn cho phép." });
             var subtotal = (int)rawSubtotal;
             totalAmount += subtotal;
             if (totalAmount > int.MaxValue)
                 return OperationResult.Invalid(new { code = "ORDER_TOTAL_TOO_LARGE", message = "Tổng tiền vượt giới hạn cho phép." });
-            orderItems.Add(new StoreCartItemResult(product.Id, product.Name, item.Quantity, product.UnitPriceVnd, subtotal));
+            orderItems.Add(new StoreCartItemResult(product.Id, product.Name, item.Quantity, (int)unitPrice, subtotal));
         }
 
         var expiresAt = clock.GetUtcNow().AddMinutes(15);
-        var orderCode = $"ORD-{DateTime.UtcNow:yyyyMMddHHmmss}-{Guid.NewGuid():N}";
+        var orderCode = $"ORD-{VatBreakdown.Marker}{DateTime.UtcNow:yyyyMMddHHmmss}-{Guid.NewGuid():N}";
         var order = new Order
         {
             OrderCode = orderCode,

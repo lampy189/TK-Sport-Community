@@ -1,3 +1,5 @@
+import VatSummary from './VatSummary';
+import { previewVat } from './previewVat';
 import { useState, useEffect } from "react";
 import { ArrowLeft, Users, UserPlus, ShieldCheck, CheckCircle2, Clock } from "lucide-react";
 import StatePanel from "./ui/StatePanel";
@@ -348,10 +350,14 @@ export function SessionDetailView({
               <select value={Math.min(quantity, availableSlots, 8)} onChange={event => setQuantity(Number(event.target.value))} disabled={registering}>
                 {Array.from({ length: Math.min(availableSlots, 8) }, (_, i) => i + 1).map(count => <option key={count} value={count}>{count} vé</option>)}
               </select>
-              {" · "}{formatPrice(summary.priceVnd * Math.min(quantity, availableSlots, 8))}
             </label>}
             </div>
           )}
+          {registrationFeedback?.type === "SUCCESS_PENDING"
+            ? <VatSummary vat={registrationFeedback.data.vat} showTotal />
+            : !isSessionLocked && summary.priceVnd > 0 && !skillBlockReason && (
+              <VatSummary vat={previewVat([{ price: summary.priceVnd, quantity: wholeCourt ? summary.capacity : Math.min(quantity, availableSlots, 8) }])} showTotal />
+            )}
           <button className="button button-primary booking-action" disabled={summary.priceVnd === 0 || registering || isSessionLocked || (!wholeCourt && !!skillBlockReason) || (wholeCourt && !canBookWholeCourt) || registrationFeedback?.type === "SUCCESS_PENDING"} onClick={handleRegister}>
             {registering ? "Đang xử lý…" : isPastStart ? "Đã khóa (Qua giờ bắt đầu)" : isFull ? "Đã khóa (Đủ chỗ)" : wholeCourt ? "Đặt bao sân" : "Đăng ký buổi chơi"}
           </button>

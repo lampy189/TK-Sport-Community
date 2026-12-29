@@ -1,0 +1,7 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/staff_root" android:orientation="vertical" android:layout_width="match_parent" android:layout_height="match_parent">
+    <com.google.android.material.appbar.MaterialToolbar android:id="@+id/staff_bar" android:layout_width="match_parent"
+        android:layout_height="?attr/actionBarSize" android:background="@color/tk_primary_container"
+        app:titleTextColor="@color/tk_on_primary_container" app:navigationIcon="?attr/homeAsUpIndicator" app:navigationContentDescription="@string/skill_back"/>
+    <WebView android:id="@+id/staff_view" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"/>
+</LinearLayout>

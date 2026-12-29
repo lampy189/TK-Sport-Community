@@ -1,3 +1,4 @@
+using TKSC.Domain.Payments;
 using TKSC.Domain.Exceptions;
 
 namespace TKSC.Application.DTOs;
@@ -29,6 +30,7 @@ public record PersonalRefundSummary(long Id, int? AmountVnd, string? Status, str
 public record TicketCancelResult(long TicketId, string Status, int RefundAmountVnd);
 public record OrderSummary(long Id, string OrderCode, int TotalAmount, string Status, DateTimeOffset? ExpiresAt, IReadOnlyList<PaymentSummary> Payments, IReadOnlyList<TicketSummary> Tickets)
 {
+    public VatBreakdown? Vat => VatBreakdown.From(OrderCode, TotalAmount, Tickets.Sum(t => t.AmountVnd) == TotalAmount ? Tickets.Sum(t => VatBreakdown.Net(t.AmountVnd)) : null);
     public bool WholeCourt => TKSC.Domain.Payments.WholeCourtBooking.IsOrder(OrderCode);
     public bool NeedsReferee => TKSC.Domain.Payments.WholeCourtBooking.NeedsReferee(OrderCode);
 }
