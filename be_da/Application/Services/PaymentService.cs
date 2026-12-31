@@ -256,6 +256,7 @@ public sealed class PaymentService(IPaymentRepository repository, IPaymentGatewa
                 MatchStatus = "review_required",
                 RawPayload = data.RawPayload
             };
+            long? confirmedOrderId = null;
             repository.AddEvent(bankEvent);
             if (payment is not null && order is not null)
             {
@@ -266,6 +267,7 @@ public sealed class PaymentService(IPaymentRepository repository, IPaymentGatewa
                     Audit(payment, "payos_payment_confirmed", data.Reference);
                     payment.Status = "paid";
                     order.Status = "paid";
+                    confirmedOrderId = order.Id;
                     bankEvent.MatchStatus = "matched";
                     foreach (var ticket in order.Tickets.Where(t => !string.Equals(t.Status, "cancelled", StringComparison.OrdinalIgnoreCase)))
                     {
@@ -281,6 +283,8 @@ public sealed class PaymentService(IPaymentRepository repository, IPaymentGatewa
             }
 
             await repository.SaveAsync();
+            if (confirmedOrderId is long confirmed)
+                await repository.QueueAssessmentRequestsAsync(confirmed);
             return true;
         });
     }

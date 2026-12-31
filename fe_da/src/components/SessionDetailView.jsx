@@ -1,5 +1,5 @@
-import VatSummary from './VatSummary';
-import { previewVat } from './previewVat';
+import { previewVat } from "./previewVat";
+import { sessionTime } from "../pages/sessions/sessionTime";
 import { useState, useEffect } from "react";
 import { ArrowLeft, Users, UserPlus, ShieldCheck, CheckCircle2, Clock } from "lucide-react";
 import StatePanel from "./ui/StatePanel";
@@ -8,9 +8,7 @@ import { PublicPlayerProfileModal } from "./PublicPlayerProfileModal";
 import { InviteFriendsToSessionModal } from "./SessionInviteCard";
 import "../styles/sessions.css";
 import { api } from "../api";
-import { LateEntryPurchase } from '../pages/late-entry/LateEntrySales';
-import { ExceptionRequest } from "../pages/skill/SkillReviews";
-import { bookingSkillLevel, bookingSkillRange, skillTitle } from "../config/skillScale";
+import { sessionAverageSkill, skillTitle } from "../config/skillScale";
 
 function parseTimeToMinutes(rawTime) {
   if (!rawTime) return null;
@@ -64,7 +62,7 @@ export function SessionDetailView({
   onBack,
   onOpenLogin,
   onPayment,
-  onOpenSkills,
+
   onOpenCommunity
 }) {
   const [details, setDetails] = useState(null);
@@ -74,8 +72,7 @@ export function SessionDetailView({
   // Registration state & feedback
   const [registering, setRegistering] = useState(false);
   const [quantity, setQuantity] = useState(1);
-  const [wholeCourt, setWholeCourt] = useState(false);
-  const [needsReferee, setNeedsReferee] = useState(false);
+  const [requestAssessment, setRequestAssessment] = useState(false);
   const [registrationFeedback, setRegistrationFeedback] = useState(null);
 
   // SWL 1 (UC-05 & UC-25c): Selected participant in "Cùng ra sân" to view Public Profile, Friend & Direct Chat
@@ -83,13 +80,11 @@ export function SessionDetailView({
   const [showInviteFriendModal, setShowInviteFriendModal] = useState(false);
   const displayName = user?.fullName || "Khách";
   useEffect(() => {
-    setWholeCourt(false);
-    setNeedsReferee(false);
-    setRegistrationFeedback(null);
     window.scrollTo({
       top: 0,
       behavior: "instant"
     });
+    setRequestAssessment(false);
     loadSessionDetails();
   }, [sessionId, user]);
   useEffect(() => {
@@ -129,7 +124,7 @@ export function SessionDetailView({
     setRegistering(true);
     setRegistrationFeedback(null);
     try {
-       const result = wholeCourt ? await api.bookCourtSlots([sessionId], needsReferee) : await api.registerSession(sessionId, Math.min(quantity, availableSlots, 8));
+      const result = await api.registerSession(sessionId, Math.min(quantity, availableSlots, 8), requestAssessment);
       // Branch C: Record Pending Registration Success
       setRegistrationFeedback({
         type: "SUCCESS_PENDING",
@@ -137,10 +132,7 @@ export function SessionDetailView({
       });
       loadSessionDetails();
     } catch (err) {
-      if (err.code === "SKILL_INELIGIBLE") {
-        setRegistrationFeedback({ type: "SKILL_INELIGIBLE", message: err.message });
-        loadSessionDetails(true);
-      } else if (err.code === "SESSION_FULL" || err.code === "WHOLE_COURT_UNAVAILABLE") {
+      if (err.code === "SESSION_FULL") {
         setRegistrationFeedback({ type: "SESSION_FULL", message: err.message });
         loadSessionDetails(true);
       } else if (err.code === "ALREADY_REGISTERED") {
@@ -182,13 +174,11 @@ export function SessionDetailView({
   function getSessionTitle(s) {
     if (!s) return "Buổi chơi";
     if (s.sportName === "Badminton") {
-      if (s.timeLabel?.includes("18:00") && s.band === "B2") return "Cầu lông sau giờ làm";
+      if (s.timeLabel?.includes("18:00")) return "Cầu lông sau giờ làm";
       if (s.timeLabel?.includes("20:00")) return "Cầu lông phong trào tối";
-      if (s.band === "B3") return "Cầu lông nâng cao";
       return "Giao lưu cầu lông";
     } else {
       if (s.timeLabel?.includes("08:00")) return "Pickleball cuối tuần";
-      if (!s.band) return "Pickleball giao lưu mở";
       return "Giao lưu Pickleball";
     }
   }
@@ -214,19 +204,9 @@ export function SessionDetailView({
   } = details;
   const availableSlots = summary.availableSlots ?? summary.capacity - summary.occupiedPlaces;
   const isFull = availableSlots <= 0;
-  const isPastStart = (() => {
-    const dateStr = summary.sessionDate;
-    const timeStr = (summary.startTime || summary.timeLabel?.split("-")[0] || "").trim().slice(0, 5);
-    if (!dateStr || !timeStr) return false;
-    const [y, m, d] = dateStr.split("-").map(Number);
-    const [hh, mm] = timeStr.split(":").map(Number);
-    if (!y || !m || !d || Number.isNaN(hh) || Number.isNaN(mm)) return false;
-    return new Date(y, m - 1, d, hh, mm, 0, 0).getTime() <= Date.now();
-  })();
+  const startTime = (summary.startTime || summary.timeLabel?.split("-")[0] || "").trim().slice(0, 5);
+  const isPastStart = sessionTime(summary.sessionDate, startTime) <= Date.now();
   const isSessionLocked = isFull || isPastStart;
-  const canBookWholeCourt = summary.occupiedPlaces === 0 && summary.capacity >= 1 && summary.capacity <= 8;
-  const skillBlockReason = summary.ineligibilityReason;
-  const needsSurvey = skillBlockReason?.includes("khảo sát trình độ");
   const durationMins = getDurationMinutes(summary);
   return <div className="session-detail">
       <button className="text-button detail-back" onClick={onBack}>
@@ -243,7 +223,6 @@ export function SessionDetailView({
           <span className="detail-user">/ {displayName}</span>
         </p>
       </header>
-      <LateEntryPurchase sessionId={sessionId} user={user} onLogin={onOpenLogin} onPayment={onPayment} skillBlockReason={skillBlockReason} />
       <div className="session-detail-grid">
         <section className="detail-card">
           <SessionCourtPhoto session={summary} detail />
@@ -276,7 +255,7 @@ export function SessionDetailView({
             <div className="detail-fact">
               <span>Loại vé &amp; Trình độ</span>
               <strong>
-                {summary.band ? `Trình độ buổi · ${bookingSkillRange(summary.band)}` : "Mọi trình độ"}
+                {sessionAverageSkill(summary.averageSkillScore)}
               </strong>
             </div>
             <div className="detail-fact">
@@ -326,53 +305,32 @@ export function SessionDetailView({
           </span>
           <h2>{"Đăng ký tham gia"}</h2>
           <div className="booking-price">
-            {formatPrice(summary.priceVnd * (wholeCourt ? summary.capacity : 1))}
-            <span>{wholeCourt ? "/ toàn sân" : "/ người"}</span>
+            {formatPrice(previewVat([{price:summary.priceVnd,quantity:1}]).totalVnd)}
+            <span>{"/ người"}</span>
           </div>
           <span className={isSessionLocked ? "session-status is-full" : "session-status"}>
             {isPastStart ? "Đã qua giờ bắt đầu" : isFull ? "Đã hết chỗ" : `Còn ${availableSlots}/${summary.capacity} chỗ`}
           </span>
           <p className="booking-note">
-            {isPastStart ? "Khung giờ này đã qua thời điểm bắt đầu và đã khóa đăng ký." : isFull ? "Khung giờ này đã đủ số lượng người đặt và đã khóa đăng ký." : wholeCourt ? `Bao riêng ${summary.courtName} trong khung giờ ${summary.timeLabel}.` : "Mỗi vé giữ một chỗ."}
+            {isPastStart ? "Khung giờ này đã qua thời điểm bắt đầu và đã khóa đăng ký." : isFull ? "Khung giờ này đã đủ số lượng người đặt và đã khóa đăng ký." : "Mỗi vé giữ một chỗ."}
           </p>
           {summary.priceVnd === 0 && <p role="status">Buổi miễn phí đang chờ quy trình xác nhận. Chưa mở đăng ký trực tuyến.</p>}
-          {skillBlockReason && <p role="status">{skillBlockReason}</p>}
-          {!skillBlockReason && !isSessionLocked && summary.priceVnd > 0 && registrationFeedback?.type !== "SUCCESS_PENDING" && (
-            <div>
-            <fieldset className="booking-mode" disabled={registering}>
-              <legend>Hình thức đặt</legend>
-              <label><input type="radio" name="booking-mode" checked={!wholeCourt} onChange={() => setWholeCourt(false)} />Vé lẻ</label>
-              <label><input type="radio" name="booking-mode" checked={wholeCourt} disabled={!canBookWholeCourt} onChange={() => setWholeCourt(true)} />Bao sân</label>
-            </fieldset>
-            {!canBookWholeCourt && <p className="booking-note">Buổi đã có người mua vé hoặc giữ chỗ, không thể bao sân.</p>}
-            {wholeCourt && <label className="booking-note"><input type="checkbox" checked={needsReferee} onChange={e => setNeedsReferee(e.target.checked)} /> Cần trọng tài · Không cần điểm danh</label>}
-            {wholeCourt ? <p className="booking-note">{summary.capacity} chỗ × {formatPrice(summary.priceVnd)} = <strong>{formatPrice(summary.capacity * summary.priceVnd)}</strong>. Giữ riêng một sân cho buổi này.</p> : <label className="booking-note">Số vé{" "}
+          {!isSessionLocked && summary.priceVnd > 0 && registrationFeedback?.type !== "SUCCESS_PENDING" && (
+            <label className="booking-note">Số vé{" "}
               <select value={Math.min(quantity, availableSlots, 8)} onChange={event => setQuantity(Number(event.target.value))} disabled={registering}>
                 {Array.from({ length: Math.min(availableSlots, 8) }, (_, i) => i + 1).map(count => <option key={count} value={count}>{count} vé</option>)}
               </select>
-            </label>}
-            </div>
+              {" · "}{formatPrice(previewVat([{price:summary.priceVnd,quantity:1}]).totalVnd * Math.min(quantity, availableSlots, 8))}
+            </label>
           )}
-          {registrationFeedback?.type === "SUCCESS_PENDING"
-            ? <VatSummary vat={registrationFeedback.data.vat} showTotal />
-            : !isSessionLocked && summary.priceVnd > 0 && !skillBlockReason && (
-              <VatSummary vat={previewVat([{ price: summary.priceVnd, quantity: wholeCourt ? summary.capacity : Math.min(quantity, availableSlots, 8) }])} showTotal />
-            )}
-          <button className="button button-primary booking-action" disabled={summary.priceVnd === 0 || registering || isSessionLocked || (!wholeCourt && !!skillBlockReason) || (wholeCourt && !canBookWholeCourt) || registrationFeedback?.type === "SUCCESS_PENDING"} onClick={handleRegister}>
-            {registering ? "Đang xử lý…" : isPastStart ? "Đã khóa (Qua giờ bắt đầu)" : isFull ? "Đã khóa (Đủ chỗ)" : wholeCourt ? "Đặt bao sân" : "Đăng ký buổi chơi"}
+          {user && !isSessionLocked && summary.priceVnd > 0 && registrationFeedback?.type !== "SUCCESS_PENDING" &&
+            <label><input type="checkbox" checked={requestAssessment} onChange={event => setRequestAssessment(event.target.checked)} disabled={registering} /> Tôi muốn được trọng tài chấm trình</label>}
+          <button className="button button-primary booking-action" disabled={summary.priceVnd === 0 || registering || isSessionLocked || registrationFeedback?.type === "SUCCESS_PENDING"} onClick={handleRegister}>
+            {registering ? "Đang xử lý…" : isPastStart ? "Đã khóa (Qua giờ bắt đầu)" : isFull ? "Đã khóa (Đủ chỗ)" : "Đăng ký buổi chơi"}
           </button>
           {registrationFeedback?.type === "SUCCESS_PENDING" && <button className="button button-accent booking-action" onClick={() => onPayment(registrationFeedback.data.orderId)}>
               Tiếp tục thanh toán qua payOS
             </button>}
-          {!isSessionLocked && needsSurvey && onOpenSkills && (
-            <button type="button" className="button button-secondary booking-action" onClick={onOpenSkills}>
-              Mở hồ sơ kỹ năng &amp; làm khảo sát
-            </button>
-          )}
-          <ExceptionRequest key={sessionId} sessionId={sessionId} user={user} onLogin={onOpenLogin}
-            onUpdated={() => loadSessionDetails(true)}
-            canRequest={!isSessionLocked && Boolean(bookingSkillLevel(summary.band)) && (!user || Boolean(skillBlockReason && !needsSurvey))}
-            defaultOpen={registrationFeedback?.type === "SKILL_INELIGIBLE" && !needsSurvey} />
           {registrationFeedback && <div className="registration-feedback" role="status" aria-live="polite">
               {registrationFeedback.type === "NEED_LOGIN" && <div className="feedback-box">
                   <h3>Đăng nhập để tiếp tục</h3>
@@ -381,9 +339,6 @@ export function SessionDetailView({
                     Đăng nhập tài khoản Player
                   </button>
                 </div>}
-              {registrationFeedback.type === "SKILL_INELIGIBLE" && !skillBlockReason && (
-                <p className="feedback-box feedback-error">{registrationFeedback.message}</p>
-              )}
               {registrationFeedback.type === "SESSION_FULL" && <div className="feedback-box feedback-warning">
                   <h3>Chỗ còn lại không đủ</h3>
                   <p>
@@ -401,7 +356,7 @@ export function SessionDetailView({
                 </div>}
               {registrationFeedback.type === "SUCCESS_PENDING" && <div className="feedback-box feedback-success">
                   <CheckCircle2 size={24} />
-                  <h3>{registrationFeedback.data.wholeCourt ? `Đã giữ toàn bộ ${summary.courtName}` : `Đã giữ ${registrationFeedback.data.quantity ?? 1} chỗ`}</h3>
+                  <h3>Đã giữ {registrationFeedback.data.quantity ?? 1} chỗ</h3>
                   <p>Hoàn tất thanh toán trong thời hạn để xác nhận vé.</p>
                   <div className="reservation-timer">
                     <span>Thời gian còn lại</span>

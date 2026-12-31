@@ -14,7 +14,7 @@ using TKSC.Infrastructure.Persistence.Contexts;
 using TKSC.Application.Mappings;
 
 namespace TKSC.Infrastructure.Persistence.Repositories;
-public sealed class PaymentRepository(Sep490Context db) : IPaymentRepository
+public sealed partial class PaymentRepository(Sep490Context db) : IPaymentRepository
 {
     public async Task<OrderSummary?> GetOrderAsync(long orderId, long payerId)
     {
@@ -214,6 +214,8 @@ public sealed class PaymentRepository(Sep490Context db) : IPaymentRepository
                 t.Player.PlayerSportProfiles.Where(p => p.SportId == t.Session.SportId).Select(p => p.RatingStatus).FirstOrDefault() == null
                     || t.Player.PlayerSportProfiles.Where(p => p.SportId == t.Session.SportId).Select(p => p.RatingStatus).FirstOrDefault()!.ToLower() != "rated",
                 t.CheckedInBy != null || t.Status.ToLower() == "checkedin",
+                db.Notifications.Any(n => n.ReferenceId == t.Id && n.UserId == t.Player.UserId
+                    && n.Channel == "web" && n.ReferenceType == TicketNotifications.CheckInReminder),
                 t.TicketCode != null && t.TicketCode.StartsWith(GroupTicketCode.GuestPrefix)))
             .ToListAsync();
     }
@@ -232,5 +234,10 @@ public sealed class PaymentRepository(Sep490Context db) : IPaymentRepository
 
     public Task<bool> HasPendingChangeAsync(long ticketId) => db.TicketChanges.AnyAsync(c => c.TicketId == ticketId && c.Status == "requested");
     public async Task<IReadOnlyList<TicketFundingSummary>> GetFundingAsync(long ticketId) => await db.TicketFunding.Where(f => f.TicketId == ticketId && !f.Retired).Select(f => new TicketFundingSummary(f.PaymentId, f.AmountVnd)).ToListAsync();
+    public Task QueueAssessmentRequestsAsync(long orderId) =>
+        db.Database.ExecuteSqlRawAsync(
+            be_da.Infrastructure.Persistence.Repositories.WorkflowSql.QueueAssessmentRequests,
+            new SqlParameter("@order", orderId));
+
     public Task SaveAsync() => db.SaveChangesAsync();
 }

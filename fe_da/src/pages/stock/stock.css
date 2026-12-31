@@ -534,11 +534,6 @@
   resize: none;
   font-size: 14px;
 }
-.bulk-camera {
-  width: min(100%, 420px);
-  border-radius: var(--radius-md);
-  background: #000;
-}
 .bulk-table tr.is-invalid td {
   background: var(--color-danger-bg);
 }

@@ -17,7 +17,7 @@ const PRESET_ACCOUNTS = [
     role: 'Player',
     tag: 'Lệch Band Pickleball (Band B2)',
     color: '#D97706',
-    desc: 'Thử đăng ký Session 2 (Yêu cầu B1) để thấy lỗi SKILL_INELIGIBLE'
+    desc: 'Thử đăng ký bằng tài khoản đã có điểm kỹ năng'
   },
   {
     email: 'player_unrated@tksc.local',
@@ -25,7 +25,7 @@ const PRESET_ACCOUNTS = [
     role: 'Player',
     tag: 'Chưa làm Survey / Chưa có hồ sơ',
     color: '#DC2626',
-    desc: 'Thử đăng ký để thấy lỗi SKILL_INELIGIBLE (chưa có hồ sơ môn này)'
+    desc: 'Thử đăng ký khi chưa có hồ sơ môn'
   }
 ];
 

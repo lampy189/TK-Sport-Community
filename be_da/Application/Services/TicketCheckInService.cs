@@ -23,13 +23,17 @@ public sealed class TicketCheckInService(IPaymentRepository repository, TimeProv
                 ConditionCode = "private_court",
                 ConditionMessage = session.NeedsReferee ? "Thuê riêng · Có yêu cầu trọng tài · Không cần điểm danh." : "Thuê riêng · Không cần trọng tài hoặc điểm danh."
             };
-            var isActive = !string.Equals(session.SessionStatus, "cancelled", StringComparison.OrdinalIgnoreCase) && !string.Equals(session.SessionStatus, "completed", StringComparison.OrdinalIgnoreCase) && session.SessionDate == today && nowTime >= session.StartTime && nowTime < session.EndTime;
-            var conditionCode = isActive ? "ready" : session.SessionDate < today || nowTime >= session.EndTime ? "completed" : "not_ready";
-            var conditionMessage = conditionCode switch
+            var status = session.SessionStatus.ToLowerInvariant();
+            var hasEnded = session.SessionDate < today || (session.SessionDate == today && nowTime >= session.EndTime);
+            var hasStarted = session.SessionDate == today && nowTime >= session.StartTime;
+            var (conditionCode, conditionMessage) = status switch
             {
-                "ready" => "Buổi đang mở, có thể điểm danh người chơi.",
-                "completed" => "Buổi đã kết thúc hoặc đã ngoài ngày hoạt động.",
-                _ => string.Equals(session.SessionStatus, "cancelled", StringComparison.OrdinalIgnoreCase) ? "Buổi đã bị hủy; không thực hiện check-in." : "Buổi chưa đến giờ hoặc chưa phù hợp điều kiện sân."
+                "cancelled" => ("not_ready", "Buổi đã bị hủy, không thể điểm danh."),
+                "suspended" => ("not_ready", "Buổi đang tạm dừng, không thể điểm danh."),
+                _ when hasEnded => ("completed", "Buổi đã kết thúc."),
+                "completed" => ("not_ready", "Buổi hiện không thể điểm danh."),
+                _ when hasStarted => ("ready", "Buổi đang diễn ra, có thể điểm danh người chơi."),
+                _ => ("not_ready", "Buổi chưa đến giờ bắt đầu.")
             };
             return session with
             {
@@ -46,6 +50,9 @@ public sealed class TicketCheckInService(IPaymentRepository repository, TimeProv
         return await repository.GetSessionRosterAsync(sessionId, actorId)
             ?? throw new PaymentException(404, "Không tìm thấy buổi được phân công.");
     }
+
+    public Task SendReminderAsync(long sessionId, long ticketId, long refereeId, CancellationToken ct) =>
+        repository.SendCheckInReminderAsync(sessionId, ticketId, refereeId, clock, ct);
 
     public async Task<CheckInResult> ExecuteAsync(string? ticketCode, long actorId, bool manager, bool confirm, long? expectedSessionId = null, long? expectedTicketId = null)
     {

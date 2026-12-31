@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Camera, CameraOff, Download, FileUp, Plus, ScanLine, Trash2 } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Download, FileUp, Plus, ScanLine, Trash2 } from "lucide-react";
 import SectionLayout from "../../components/layout/SectionLayout";
 import StatePanel from "../../components/ui/StatePanel";
 import { stockClient } from "./stockClient";
@@ -16,19 +16,17 @@ const number = (value) => new Intl.NumberFormat("vi-VN").format(value);
 let nextLineKey = 1;
 const withKey = (line) => ({ key: nextLineKey++, ...line });
 
-// UC-27, UC-39 (task split 05/11): receive many items at once from a scanner, the grid, pasted cells or an Excel file.
+// UC-27, UC-39: receive multiple items by code, manual entry, or Excel.
 export default function BulkReceiptView() {
   const [products, setProducts] = useState(null);
   const [loadError, setLoadError] = useState("");
   const [sourceRef, setSourceRef] = useState(newSourceRef);
   const [lines, setLines] = useState([]);
   const [scan, setScan] = useState("");
-  const [camera, setCamera] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [serverErrors, setServerErrors] = useState({});
   const [busy, setBusy] = useState(false);
-  const scanInput = useRef(null);
 
   useEffect(() => {
     let active = true;
@@ -137,7 +135,7 @@ export default function BulkReceiptView() {
   return (
     <SectionLayout
       title="Nhập hàng loạt"
-      description="Quét mã vạch, nhập trực tiếp, dán từ Excel hoặc tải file để nhập nhiều mặt hàng cùng lúc."
+      description="Nhập trực tiếp, dán từ Excel hoặc tải file Excel để nhập nhiều mặt hàng cùng lúc."
       className="stock-page"
     >
       <form className="bulk-receipt" onSubmit={submit}>
@@ -154,11 +152,10 @@ export default function BulkReceiptView() {
             />
           </label>
           <label className="bulk-scan">
-            Quét hoặc gõ mã vạch, rồi Enter
+            Nhập mã hàng hoặc mã vạch, rồi Enter
             <span className="bulk-scan-input">
               <ScanLine size={16} aria-hidden="true" />
               <input
-                ref={scanInput}
                 value={scan}
                 maxLength={100}
                 autoComplete="off"
@@ -173,10 +170,6 @@ export default function BulkReceiptView() {
               />
             </span>
           </label>
-          <button type="button" className="button button-secondary" onClick={() => setCamera((v) => !v)}>
-            {camera ? <CameraOff size={16} aria-hidden="true" /> : <Camera size={16} aria-hidden="true" />}
-            {camera ? "Tắt camera" : "Mở camera"}
-          </button>
           <label className="button button-secondary bulk-file">
             <FileUp size={16} aria-hidden="true" /> Tải file Excel
             <input
@@ -192,16 +185,6 @@ export default function BulkReceiptView() {
             <Download size={16} aria-hidden="true" /> File mẫu
           </a>
         </div>
-
-        {camera && (
-          <BarcodeCamera
-            onCode={(code) => addScanned(code)}
-            onError={(message) => {
-              setError(message);
-              setCamera(false);
-            }}
-          />
-        )}
 
         <label className="bulk-paste">
           <span className="sr-only">Dán từ Excel</span>
@@ -329,55 +312,4 @@ export default function BulkReceiptView() {
       </form>
     </SectionLayout>
   );
-}
-
-function BarcodeCamera({ onCode, onError }) {
-  const video = useRef(null);
-  const handlers = useRef({ onCode, onError });
-  useEffect(() => {
-    handlers.current = { onCode, onError };
-  });
-
-  useEffect(() => {
-    let stopped = false;
-    let controls = null;
-    let last = "";
-    let lastAt = 0;
-    (async () => {
-      try {
-        if (!navigator.mediaDevices?.getUserMedia) throw new Error("Camera cần HTTPS hoặc localhost.");
-        const { BrowserMultiFormatReader } = await import("@zxing/browser");
-        if (stopped) return;
-        const reader = new BrowserMultiFormatReader();
-        const started = await reader.decodeFromConstraints(
-          { video: { facingMode: { ideal: "environment" } }, audio: false },
-          video.current,
-          (result) => {
-            if (!result) return;
-            const code = result.getText();
-            // The same code stays in frame for many frames; count it once per two seconds.
-            if (code === last && Date.now() - lastAt < 2000) return;
-            last = code;
-            lastAt = Date.now();
-            handlers.current.onCode(code);
-          },
-        );
-        if (stopped) started.stop();
-        else controls = started;
-      } catch (e) {
-        if (!stopped)
-          handlers.current.onError(
-            e.name === "NotAllowedError"
-              ? "Chưa được cấp quyền camera. Hãy dùng máy quét hoặc gõ mã vạch."
-              : e.message,
-          );
-      }
-    })();
-    return () => {
-      stopped = true;
-      controls?.stop();
-    };
-  }, []);
-
-  return <video ref={video} className="bulk-camera" muted playsInline aria-label="Camera quét mã vạch" />;
 }

@@ -10,8 +10,14 @@ public sealed class StockCountService(IStockCountStore repository, TimeProvider 
     public static readonly IReadOnlySet<string> Statuses = new HashSet<string>(StringComparer.Ordinal) { StockCountRules.NoDifference, StockCountRules.Pending, StockCountRules.Applied, StockCountRules.Rejected };
 
     public Task<StockCountSheet?> GetSheetAsync(long productId, CancellationToken cancellationToken) => repository.GetSheetAsync(productId, cancellationToken);
-    public Task<StockCountResult> CreateAsync(CreateStockCountRequest request, long staffUserId, CancellationToken cancellationToken) =>
-        StockCountRules.ValidateCreate(request) is { } error ? Task.FromResult(StockCountResult.Fail("VALIDATION_FAILED", error)) : repository.CreateAsync(request, staffUserId, cancellationToken);
+    public Task<StockCountResult> CreateAsync(CreateStockCountRequest request, long staffUserId, CancellationToken cancellationToken)
+    {
+        if (StockCountRules.ValidateCreate(request) is { } error)
+            return Task.FromResult(StockCountResult.Fail("VALIDATION_FAILED", error));
+        if (request.EvidenceImage is { } bytes && (bytes.Length > ImageUploadRules.MaxBytes || ImageUploadRules.DetectContentType(bytes) is null))
+            return Task.FromResult(StockCountResult.Fail("VALIDATION_FAILED", "Chọn ảnh JPG, PNG hoặc WebP hợp lệ, tối đa 2 MB."));
+        return repository.CreateAsync(request, staffUserId, cancellationToken);
+    }
 
     public async Task<OperationResult> ListAsync(string? status, long? productId, CancellationToken cancellationToken)
     {
@@ -23,6 +29,7 @@ public sealed class StockCountService(IStockCountStore repository, TimeProvider 
     }
 
     public Task<StockCountView?> GetAsync(long id, CancellationToken cancellationToken) => repository.GetAsync(id, cancellationToken);
+    public Task<ProductImage?> GetEvidenceImageAsync(long id, CancellationToken cancellationToken) => repository.GetEvidenceImageAsync(id, cancellationToken);
     public Task<StockCountResult> ApproveAsync(long id, long deciderId, StockCountDecisionRequest request, CancellationToken cancellationToken) =>
         StockCountRules.ValidateApprove(request) is { } error ? Task.FromResult(StockCountResult.Fail("VALIDATION_FAILED", error)) : repository.DecideAsync(id, deciderId, true, request.Note, request.ExpectedDifference, cancellationToken);
     public Task<StockCountResult> RejectAsync(long id, long deciderId, StockCountDecisionRequest request, CancellationToken cancellationToken) =>

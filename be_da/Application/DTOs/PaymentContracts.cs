@@ -49,7 +49,7 @@ public record CheckInResult(long TicketId, string TicketCode, string HolderName,
     public IReadOnlyList<GroupAdmissionSeat>? GroupSeats { get; init; }
 }
 public record GroupAdmissionSeat(long TicketId, string HolderName);
-public record CheckInRosterEntry(long TicketId, long PlayerId, string FullName, string? CurrentBand, bool IsProvisional, bool CheckedIn, bool GroupGuest = false);
+public record CheckInRosterEntry(long TicketId, long PlayerId, string FullName, string? CurrentBand, bool IsProvisional, bool CheckedIn, bool ReminderSent = false, bool GroupGuest = false);
 public record TicketFundingSummary(long PaymentId, int AmountVnd);
 public record AssignedSessionSummary(long SessionId, string SportName, string CourtName, string VenueName, DateOnly SessionDate, TimeOnly StartTime, TimeOnly EndTime, string SessionStatus, string? Band, short Capacity, short OccupiedPlaces, bool Assigned, string ConditionCode, string ConditionMessage)
 {
