@@ -55,15 +55,15 @@ public sealed class SkillReviewRepository(Sep490Context db, TimeProvider clock) 
 
     public void AddAuditLogs(AuditLog value) => db.AuditLogs.Add(value);
     public Task<List<string?>> EventsAuditLogsListAsync(string type, long id, bool internalNotes, CancellationToken ct) => db.AuditLogs.Where(l => l.EntityType == type && l.EntityId == id && (internalNotes || l.Action != "referee_review")).OrderBy(l => l.Id).Select(l => l.NewValue).ToListAsync(ct);
-    public Task<Player?> RequestExceptionPlayersAsync(long actor, CancellationToken ct) => db.Players.SingleOrDefaultAsync(p => p.UserId == actor && p.User.Status == "active" && p.User.DeletedAt == null, ct);
-    public Task<Session?> RequestExceptionSessionsAsync(long sessionId, CancellationToken ct) => db.Sessions.Include(s => s.TimeSlot).SingleOrDefaultAsync(s => s.Id == sessionId, ct);
-    public Task<SessionException?> RequestExceptionSessionExceptionsAsync(long sessionId, CancellationToken ct, Player player) => db.SessionExceptions.Where(e => e.PlayerId == player.Id && e.SessionId == sessionId).OrderByDescending(e => e.Id).FirstOrDefaultAsync(ct);
-    public Task<PlayerSportProfile?> RequestExceptionPlayerSportProfilesAsync(CancellationToken ct, Player player, Session session) => db.PlayerSportProfiles.SingleOrDefaultAsync(p => p.PlayerId == player.Id && p.SportId == session.SportId, ct);
-    public void AddSessionExceptions(SessionException value) => db.SessionExceptions.Add(value);
+
+
+
+
+
     public Task<int> SaveAsync(CancellationToken ct) => db.SaveChangesAsync(ct);
-    public Task<List<SkillExceptionSummary>> ExceptionsSessionExceptionsListAsync(long actor, string role, long? sessionId, CancellationToken ct) => db.SessionExceptions.AsNoTracking().Where(e => (sessionId == null || e.SessionId == sessionId) && (role == "manager" || (role == "player" && e.Player.UserId == actor) || (role == "referee" && e.Session.SessionReferees.Any(r => r.RefereeId == actor)))).OrderByDescending(e => e.Id).Select(e => new SkillExceptionSummary { Id = e.Id, SessionId = e.SessionId, PlayerId = e.PlayerId, Player = e.Player.User.FullName, Reason = e.Reason, ApprovedBy = e.ApprovedBy, SessionDate = e.Session.SessionDate, Sport = e.Session.Sport.Name, SessionBand = e.Session.Band, CurrentBand = e.Player.PlayerSportProfiles.Where(p => p.SportId == e.Session.SportId).Select(p => p.CurrentBand).FirstOrDefault() }).ToListAsync(ct);
-    public Task<SessionException?> DecideExceptionSessionExceptionsAsync(long id, CancellationToken ct) => db.SessionExceptions.Include(e => e.Player).Include(e => e.Session).ThenInclude(s => s.TimeSlot).SingleOrDefaultAsync(e => e.Id == id, ct);
-    public Task<bool> DecideExceptionSessionRefereesExistsAsync(long actor, CancellationToken ct, SessionException row) => db.SessionReferees.AnyAsync(r => r.SessionId == row.SessionId && r.RefereeId == actor, ct);
+
+
+
     public Task<Assessment?> RequestAppealAssessmentsAsync(long assessmentId, long actor, CancellationToken ct) => db.Assessments.SingleOrDefaultAsync(a => a.Id == assessmentId && a.PlayerSportProfile.Player.UserId == actor && a.Status == "published" && a.SessionId != null, ct);
     public Task<RatingAppeal?> RequestAppealRatingAppealsAsync(long assessmentId, CancellationToken ct) => db.RatingAppeals.FirstOrDefaultAsync(r => r.AssessmentId == assessmentId && (r.Status == "Pending" || r.Status == "UnderReview"), ct);
     public void AddRatingAppeals(RatingAppeal value) => db.RatingAppeals.Add(value);

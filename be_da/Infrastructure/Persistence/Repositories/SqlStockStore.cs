@@ -63,7 +63,7 @@ public sealed class SqlStockStore(string connectionString, be_da.Application.Int
         {
             const string sql = """
                 INSERT dbo.products (sku, name, category, unit_price_vnd, is_active, requires_price_approval)
-                VALUES (@sku, @name, @category, @price, 0, 1);
+                VALUES (@sku, @name, @category, @price, @active, 0);
                 DECLARE @productId bigint = SCOPE_IDENTITY();
                 INSERT dbo.stock_items (product_id, quantity_on_hand, reorder_level)
                 VALUES (@productId, @quantity, @reorder);
@@ -79,6 +79,7 @@ public sealed class SqlStockStore(string connectionString, be_da.Application.Int
             command.Parameters.Add("@name", SqlDbType.NVarChar, 255).Value = request.Name!.Trim();
             command.Parameters.Add("@category", SqlDbType.VarChar, 100).Value = (object? )request.Category ?? DBNull.Value;
             command.Parameters.Add("@price", SqlDbType.Int).Value = request.UnitPriceVnd;
+            command.Parameters.Add("@active", SqlDbType.Bit).Value = request.IsActive;
             command.Parameters.Add("@quantity", SqlDbType.Int).Value = request.InitialQuantity;
             command.Parameters.Add("@reorder", SqlDbType.Int).Value = request.ReorderLevel;
             command.Parameters.Add("@movementType", SqlDbType.VarChar, 100).Value = StockRules.OpeningBalance;
@@ -125,16 +126,11 @@ public sealed class SqlStockStore(string connectionString, be_da.Application.Int
             if(currentPrice is not null && Convert.ToInt32(currentPrice)!=request.UnitPriceVnd)
                 return StockResult.Fail("OWNER_APPROVAL_REQUIRED","Gửi giá mới để Owner duyệt.");
         }
-        if(request.IsActive)
-        {
-            await using var approvalCheck=new SqlCommand("SELECT COUNT(*) FROM dbo.products WHERE id=@id AND requires_price_approval=1 AND dbo.OwnerPriceVersion('product',id,SYSDATETIMEOFFSET()) IS NULL",connection,transaction);
-            approvalCheck.Parameters.AddWithValue("@id",productId);
-            if(Convert.ToInt32(await approvalCheck.ExecuteScalarAsync(cancellationToken))>0)
-                return StockResult.Fail("OWNER_APPROVAL_REQUIRED","Giá hàng mới cần Owner duyệt và đến ngày hiệu lực trước khi mở bán.");
-        }
         const string sql = """
             UPDATE dbo.products
-            SET name = @name, category = @category, is_active = @active
+            SET name = @name, category = @category, is_active = @active,
+                requires_price_approval = CASE WHEN @active = 1 AND ISNULL(is_active, 0) = 0
+                                               THEN 0 ELSE requires_price_approval END
             WHERE id = @productId;
             IF @@ROWCOUNT = 0 BEGIN SELECT CAST(0 AS bit); RETURN; END;
             IF EXISTS (SELECT 1 FROM dbo.stock_items WITH (UPDLOCK, HOLDLOCK) WHERE product_id = @productId)
@@ -148,7 +144,6 @@ public sealed class SqlStockStore(string connectionString, be_da.Application.Int
         command.Parameters.Add("@productId", SqlDbType.BigInt).Value = productId;
         command.Parameters.Add("@name", SqlDbType.NVarChar, 255).Value = request.Name!.Trim();
         command.Parameters.Add("@category", SqlDbType.VarChar, 100).Value = (object? )request.Category ?? DBNull.Value;
-        command.Parameters.Add("@price", SqlDbType.Int).Value = request.UnitPriceVnd;
         command.Parameters.Add("@active", SqlDbType.Bit).Value = request.IsActive;
         command.Parameters.Add("@reorder", SqlDbType.Int).Value = request.ReorderLevel;
         if (!(bool)(await command.ExecuteScalarAsync(cancellationToken))!)

@@ -101,7 +101,6 @@ export default function PlayerChatbot({ preview = false, guest = false }) {
         {error && <p role="alert" className="player-chatbot-error">{error}</p>}
         <label htmlFor="player-chatbot-question">Câu hỏi của bạn</label>
         <div><input id="player-chatbot-question" ref={input} value={question} onChange={event => setQuestion(event.target.value)} maxLength={1200} placeholder="Nhập câu hỏi của bạn…" autoComplete="off" /><button type="submit" disabled={busy || question.trim().length < 2} aria-label="Gửi câu hỏi"><Send size={18} /></button></div>
-        <small>Câu hỏi và ngữ cảnh trò chuyện được gửi tới OpenAI để hiểu yêu cầu. Kết quả vé, đơn và hoàn tiền từ SQL không gửi tới AI. Không nhập dữ liệu nhạy cảm.</small>
       </form>
     </section>}
     <button ref={launcher} type="button" className="player-chatbot-launcher" aria-expanded={open} onClick={toggle}><MessageCircle size={21} /><span>Hỏi trợ lý</span></button>

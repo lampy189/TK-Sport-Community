@@ -32,7 +32,7 @@ public sealed partial class SqlSessionManagementRepository(IConfiguration config
         }
 
         var timeSlots = new List<TimeSlotSummary>();
-        await using (var command = new SqlCommand("SELECT id,start_time,end_time,label FROM dbo.time_slots ORDER BY start_time,id;", connection))
+        await using (var command = new SqlCommand("SELECT id,start_time,end_time,label FROM dbo.time_slots WHERE label IS NULL OR label NOT LIKE 'RENTAL:%' ORDER BY start_time,id;", connection))
         await using (var reader = await command.ExecuteReaderAsync(ct))
             while (await reader.ReadAsync(ct))
             {
@@ -66,7 +66,7 @@ public sealed partial class SqlSessionManagementRepository(IConfiguration config
         var sessions = new List<ManagedSession>();
         const string sql = """
             SELECT s.id,s.sport_id,sp.name,s.court_id,ISNULL(c.name,N'Sân'),s.time_slot_id,ts.start_time,ts.end_time,
-                   s.session_date,s.band,s.capacity,s.price_vnd,s.status,
+                   s.session_date,CAST(NULL AS varchar(100)),s.capacity,s.price_vnd,s.status,
                    ISNULL(occupancy.places,0)
             FROM dbo.sessions s JOIN dbo.sports sp ON sp.id=s.sport_id
             JOIN dbo.courts c ON c.id=s.court_id JOIN dbo.time_slots ts ON ts.id=s.time_slot_id
@@ -77,7 +77,7 @@ public sealed partial class SqlSessionManagementRepository(IConfiguration config
                     LOWER(t.status) IN ('valid','paid','confirmed','checkedin')
                     OR (LOWER(t.status) IN ('pending','reserved') AND o.expires_at>SYSUTCDATETIME()))
             ) occupancy
-            WHERE c.venue_id=@venue
+            WHERE c.venue_id=@venue AND s.status <> 'Rental'
             ORDER BY s.session_date DESC,ts.start_time DESC,s.id DESC;
             """;
         await using (var command = new SqlCommand(sql, connection))
@@ -125,9 +125,9 @@ public sealed partial class SqlSessionManagementRepository(IConfiguration config
                     return await RollbackAsync(transaction, Conflict("CAPACITY_BELOW_OCCUPANCY", "Sức chứa không thể thấp hơn số vé đang giữ hoặc đã xác nhận."), ct);
                 var criticalChange = existing.Value.SportId != request.SportId || existing.Value.CourtId != request.CourtId
                     || existing.Value.SlotId != request.TimeSlotId || existing.Value.Date != request.SessionDate
-                    || existing.Value.Price != request.PriceVnd || !string.Equals(existing.Value.Band, request.Band, StringComparison.Ordinal);
+                    || existing.Value.Price != request.PriceVnd;
                 if (occupied > 0 && criticalChange)
-                    return await RollbackAsync(transaction, Conflict("SESSION_HAS_TICKETS", "Không thể đổi môn, sân, giờ, trình độ hoặc giá khi buổi đã có người giữ vé."), ct);
+                    return await RollbackAsync(transaction, Conflict("SESSION_HAS_TICKETS", "Không thể đổi môn, sân, giờ hoặc giá khi buổi đã có người giữ vé."), ct);
                 if (existing.Value.Status is "cancelled" or "completed")
                     return await RollbackAsync(transaction, Conflict("SESSION_NOT_EDITABLE", "Buổi đã đóng hoặc kết thúc, không thể sửa thông tin."), ct);
                 var referees = await AssignedIdsAsync(connection, transaction, "session_referees", "referee_id", sessionId.Value, ct);
@@ -137,7 +137,7 @@ public sealed partial class SqlSessionManagementRepository(IConfiguration config
                     return await RollbackAsync(transaction, Conflict("PERSONNEL_CONFLICT", "Khung giờ mới trùng lịch của nhân sự đang được phân công."), ct);
 
                 await using var update = new SqlCommand("""
-                    UPDATE dbo.sessions SET sport_id=@sport,court_id=@court,time_slot_id=@slot,session_date=@date,band=@band,capacity=@capacity,price_vnd=@price
+                    UPDATE dbo.sessions SET sport_id=@sport,court_id=@court,time_slot_id=@slot,session_date=@date,capacity=@capacity,price_vnd=@price
                     WHERE id=@id;
                     """, connection, transaction);
                 AddSessionParameters(update, venueId, request);
@@ -151,8 +151,8 @@ public sealed partial class SqlSessionManagementRepository(IConfiguration config
             }
 
             await using var insert = new SqlCommand("""
-                INSERT dbo.sessions(sport_id,court_id,time_slot_id,session_date,band,capacity,price_vnd,status,created_by)
-                VALUES(@sport,@court,@slot,@date,@band,@capacity,@price,'Draft',@actor);
+                INSERT dbo.sessions(sport_id,court_id,time_slot_id,session_date,capacity,price_vnd,status,created_by)
+                VALUES(@sport,@court,@slot,@date,@capacity,@price,'Draft',@actor);
                 SELECT CONVERT(bigint,SCOPE_IDENTITY());
                 """, connection, transaction);
             AddSessionParameters(insert, venueId, request);
@@ -293,7 +293,7 @@ public sealed partial class SqlSessionManagementRepository(IConfiguration config
         var sessions = new List<ManagedSession>();
         var idList = string.Join(",", ids);
         var sql = $"""
-            SELECT s.id,s.sport_id,sp.name,s.court_id,ISNULL(c.name,N'Sân'),s.time_slot_id,ts.start_time,ts.end_time,s.session_date,s.band,s.capacity,s.price_vnd,s.status,
+            SELECT s.id,s.sport_id,sp.name,s.court_id,ISNULL(c.name,N'Sân'),s.time_slot_id,ts.start_time,ts.end_time,s.session_date,CAST(NULL AS varchar(100)),s.capacity,s.price_vnd,s.status,
                    (SELECT COUNT(*) FROM dbo.tickets t LEFT JOIN dbo.social_booking_orders o ON o.id=t.order_id WHERE t.session_id=s.id AND (LOWER(t.status) IN ('valid','paid','confirmed','checkedin') OR (LOWER(t.status) IN ('pending','reserved') AND o.expires_at>SYSUTCDATETIME())))
             FROM dbo.sessions s JOIN dbo.sports sp ON sp.id=s.sport_id JOIN dbo.courts c ON c.id=s.court_id JOIN dbo.time_slots ts ON ts.id=s.time_slot_id
             WHERE s.id IN ({idList}) ORDER BY s.session_date,ts.start_time;
@@ -315,6 +315,7 @@ public sealed partial class SqlSessionManagementRepository(IConfiguration config
             SELECT ts.start_time,ts.end_time FROM dbo.courts c WITH(UPDLOCK,HOLDLOCK)
             JOIN dbo.time_slots ts WITH(UPDLOCK,HOLDLOCK) ON ts.id=@slot
             WHERE c.id=@court AND c.venue_id=@venue AND ISNULL(c.is_active,0)=1 AND (c.sport_id IS NULL OR c.sport_id=@sport)
+              AND (ts.label IS NULL OR ts.label NOT LIKE 'RENTAL:%')
               AND EXISTS(SELECT 1 FROM dbo.sports WHERE id=@sport) AND ts.start_time<ts.end_time;
             """, connection, transaction);
         command.Parameters.Add("@slot", SqlDbType.BigInt).Value = request.TimeSlotId;
@@ -330,7 +331,7 @@ public sealed partial class SqlSessionManagementRepository(IConfiguration config
         await using var command = new SqlCommand("""
             SELECT s.sport_id,s.court_id,s.time_slot_id,s.session_date,s.band,s.price_vnd,s.status
             FROM dbo.sessions s WITH(UPDLOCK,HOLDLOCK) JOIN dbo.courts c ON c.id=s.court_id
-            WHERE s.id=@id AND c.venue_id=@venue;
+            WHERE s.id=@id AND c.venue_id=@venue AND s.status <> 'Rental';
             """, connection, transaction);
         command.Parameters.Add("@id", SqlDbType.BigInt).Value = id;
         command.Parameters.Add("@venue", SqlDbType.BigInt).Value = venueId;
@@ -343,7 +344,7 @@ public sealed partial class SqlSessionManagementRepository(IConfiguration config
         await using var command = new SqlCommand("""
             SELECT s.court_id,s.session_date,ts.start_time,ts.end_time FROM dbo.sessions s
             JOIN dbo.courts c ON c.id=s.court_id JOIN dbo.time_slots ts ON ts.id=s.time_slot_id
-            WHERE s.id=@id AND c.venue_id=@venue;
+            WHERE s.id=@id AND c.venue_id=@venue AND s.status <> 'Rental';
             """, connection, transaction);
         command.Parameters.Add("@id", SqlDbType.BigInt).Value = id;
         command.Parameters.Add("@venue", SqlDbType.BigInt).Value = venueId;
@@ -356,7 +357,7 @@ public sealed partial class SqlSessionManagementRepository(IConfiguration config
         const string sql = """
             SELECT COUNT(*) FROM dbo.sessions s WITH(UPDLOCK,HOLDLOCK) JOIN dbo.time_slots ts ON ts.id=s.time_slot_id
             WHERE s.court_id=@court AND s.session_date=@date AND (@exclude IS NULL OR s.id<>@exclude)
-              AND LOWER(s.status) NOT IN ('cancelled','completed') AND ts.start_time<@end AND ts.end_time>@start;
+              AND LOWER(s.status) NOT IN ('cancelled','completed','rental') AND ts.start_time<@end AND ts.end_time>@start;
             """;
         return await ScalarIntAsync(connection, transaction, sql, ct, ("@court", courtId), ("@date", date.ToDateTime(TimeOnly.MinValue)), ("@exclude", excludeId), ("@start", start), ("@end", end)) > 0;
     }
@@ -409,7 +410,6 @@ public sealed partial class SqlSessionManagementRepository(IConfiguration config
         command.Parameters.Add("@court", SqlDbType.BigInt).Value = request.CourtId;
         command.Parameters.Add("@slot", SqlDbType.BigInt).Value = request.TimeSlotId;
         command.Parameters.Add("@date", SqlDbType.Date).Value = request.SessionDate.ToDateTime(TimeOnly.MinValue);
-        command.Parameters.Add("@band", SqlDbType.VarChar, 100).Value = (object? )request.Band ?? DBNull.Value;
         command.Parameters.Add("@capacity", SqlDbType.SmallInt).Value = request.Capacity;
         command.Parameters.Add("@price", SqlDbType.Int).Value = request.PriceVnd;
     }

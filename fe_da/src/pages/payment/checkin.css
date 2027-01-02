@@ -1,10 +1,13 @@
 .checkin-roster-list { display: grid; }
-.checkin-roster-row { display: flex; justify-content: space-between; align-items: center; gap: .75rem; padding: .7rem 0; border-top: 1px solid #dce5df; }
-.checkin-roster-row > div { display: grid; gap: .2rem; }
-.checkin-roster-row > div span { color: #52665d; font-size: .9rem; }
-.checkin-roster-status { flex: 0 0 auto; color: #76521a; font-size: .9rem; }
-.checkin-roster-status.is-checked { color: #17684d; font-weight: 700; }
-@media (max-width: 500px) { .checkin-roster-row { align-items: flex-start; flex-direction: column; } }
+.checkin-roster-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .5rem .75rem; padding: .7rem 0; border-top: 1px solid #dce5df; }
+.checkin-roster-player { display: grid; gap: .2rem; overflow-wrap: anywhere; }
+.checkin-roster-player span, .checkin-roster-actions small { color: #52665d; font-size: .9rem; }
+.checkin-roster-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.checkin-roster-status { display: inline-flex; padding: .25rem .6rem; border-radius: 999px; background: #fce8e8; color: #9c2727; font-size: .875rem; font-weight: 700; }
+.checkin-roster-status.is-checked { background: #e0f3e8; color: #17604a; }
+.checkin-remind-button { min-height: 2.75rem; }
+.checkin-reminder-error { grid-column: 1 / -1; margin: 0; color: #9c2727; }
+@media (max-width: 500px) { .checkin-roster-row { grid-template-columns: minmax(0, 1fr); } }
 .checkin-workspace { width: 100%; min-width: 0; }
 .checkin-steps { display: flex; gap: 24px; list-style: none; padding: 0; margin: 0 0 24px; }
 .checkin-steps li { display: flex; align-items: center; gap: 10px; color: var(--color-muted); font-size: 12px; }

@@ -64,7 +64,7 @@ public sealed class SqlFriendshipStore(string connectionString, be_da.Applicatio
                 (f.requester_id = @mePlayerId AND f.addressee_id = p.id)
                 OR (f.requester_id = p.id AND f.addressee_id = @mePlayerId)
             ) AND f.status IN ('Pending', 'Accepted')
-            WHERE u.deleted_at IS NULL
+            WHERE u.deleted_at IS NULL AND u.email NOT LIKE '%@counter.invalid'
               AND u.id <> @currentUserId
               AND (@query IS NULL OR u.full_name LIKE '%' + @query + '%')
             ORDER BY u.full_name;
@@ -163,7 +163,7 @@ public sealed class SqlFriendshipStore(string connectionString, be_da.Applicatio
                 (f.requester_id = @mePlayerId AND f.addressee_id = p.id)
                 OR (f.requester_id = p.id AND f.addressee_id = @mePlayerId)
             ) AND f.status IN ('Pending', 'Accepted')
-            WHERE u.deleted_at IS NULL
+            WHERE u.deleted_at IS NULL AND u.email NOT LIKE '%@counter.invalid'
               AND ISNULL(f.status, '') <> 'Accepted'
             ORDER BY st.shared_count DESC, u.full_name ASC;
             """;
@@ -351,7 +351,7 @@ public sealed class SqlFriendshipStore(string connectionString, be_da.Applicatio
             await using var targetCmd = new SqlCommand("""
                 SELECT p.id, u.status FROM dbo.players p
                 JOIN dbo.users u ON u.id = p.user_id
-                WHERE p.id = @targetPlayerId AND u.deleted_at IS NULL;
+                WHERE p.id = @targetPlayerId AND u.deleted_at IS NULL AND u.email NOT LIKE '%@counter.invalid';
                 """, connection, transaction);
             targetCmd.Parameters.Add("@targetPlayerId", SqlDbType.BigInt).Value = targetPlayerId;
             bool targetFound = false;

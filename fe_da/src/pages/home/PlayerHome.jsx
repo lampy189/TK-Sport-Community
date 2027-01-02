@@ -1,4 +1,4 @@
-import { bookingSkillTitle } from "../../config/skillScale";
+import { sessionAverageSkill } from "../../config/skillScale";
 import { useEffect, useState } from "react";
 import {
   ArrowUpRight,
@@ -7,6 +7,7 @@ import {
   MapPin,
   Ticket,
 } from "lucide-react";
+import { OngoingSessions } from "../late-entry/LateEntrySales";
 import { api } from "../../api";
 import { demoMode, paymentClient } from "../payment/paymentClient";
 
@@ -41,6 +42,8 @@ export default function PlayerHome({
   onBrowse,
   onTickets,
   onSelectSession,
+  onMoreOngoing,
+  onSelectOngoing,
 }) {
   const [sessions, setSessions] = useState([]);
   const [tickets, setTickets] = useState(null);
@@ -113,6 +116,7 @@ export default function PlayerHome({
           </div>
         </div>
       </section>
+      {!preview && onMoreOngoing && <OngoingSessions className="player-container player-section" onMore={onMoreOngoing} onSelectSession={onSelectOngoing} />}
       {sessions.length > 0 && (
         <section
           className="player-container player-section"
@@ -152,9 +156,7 @@ export default function PlayerHome({
                     {timeLabel(session)}
                   </li>
                 </ul>
-                {session.band && (
-                  <p className="player-session-band">{bookingSkillTitle(session.band)}</p>
-                )}
+                <p className="player-session-band">{sessionAverageSkill(session.averageSkillScore)}</p>
                 <div className="player-session-bottom">
                   <span>
                     {Number.isFinite(session.priceVnd) && (

@@ -58,3 +58,8 @@ export function formatSkillScore(score) {
   const value = skillScore(score);
   return value == null ? "—" : `${value}/10`;
 }
+
+export function sessionAverageSkill(score) {
+  if (score == null) return "Chưa có điểm trung bình";
+  return 'Trình độ trung bình: ' + skillTitle(skillBandFromScore(score)) + ' (' + formatSkillScore(score) + ')';
+}

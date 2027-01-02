@@ -103,7 +103,9 @@ builder.Services.AddScoped<IAccountStore>(services => new SqlAccountStore(
     ?? throw new InvalidOperationException("Configure ConnectionStrings:Sep490 using local secrets or environment variables."), services.GetRequiredService<IDataAccessContext>()));
 builder.Services.AddScoped<ISessionStore>(services => new SqlSessionStore(
     services.GetRequiredService<IConfiguration>().GetConnectionString("Sep490")
-    ?? throw new InvalidOperationException("Configure ConnectionStrings:Sep490 using local secrets or environment variables."), services.GetRequiredService<IDataAccessContext>()));
+    ?? throw new InvalidOperationException("Configure ConnectionStrings:Sep490 using local secrets or environment variables."),
+    services.GetRequiredService<IDataAccessContext>(),
+    services.GetRequiredService<IConfiguration>().GetSection("CourtRental").Get<be_da.Application.DTOs.RentalLimits>()));
 builder.Services.AddScoped<ISkillProfileStore>(services => new SqlSkillProfileStore(
     services.GetRequiredService<IConfiguration>().GetConnectionString("Sep490")
     ?? throw new InvalidOperationException("Configure ConnectionStrings:Sep490 using local secrets or environment variables."), services.GetRequiredService<IDataAccessContext>()));
@@ -120,6 +122,7 @@ builder.Services.AddScoped<be_da.Application.Interfaces.Services.INotificationDe
 builder.Services.AddScoped<INotificationDeliveryRepository, TKSC.Infrastructure.Persistence.Repositories.NotificationDeliveryRepository>();
 builder.Services.AddScoped<FirebaseNotificationService>();
 builder.Services.AddHostedService<TKSC.Presentation.BackgroundServices.TicketPushWorker>();
+builder.Services.AddHostedService<TKSC.Presentation.BackgroundServices.SessionReminderWorker>();
 builder.Services.AddScoped<IStockStore>(services => new SqlStockStore(
     services.GetRequiredService<IConfiguration>().GetConnectionString("Sep490")
     ?? throw new InvalidOperationException("Configure ConnectionStrings:Sep490 using local secrets or environment variables."), services.GetRequiredService<IDataAccessContext>()));

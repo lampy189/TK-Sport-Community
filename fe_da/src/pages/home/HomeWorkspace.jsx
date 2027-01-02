@@ -1,5 +1,6 @@
+import CounterTicketSales from "../sessions/CounterTicketSales";
 import OperationalExceptions from '../payment/OperationalExceptions';
-import { PolicyPage, BusinessReportPage, ApprovalHub } from '../operations/BusinessConsole';
+import { PolicyPage, BusinessReportPage } from '../operations/BusinessConsole';
 import TechnicalPage from '../operations/TechnicalPage';
 import RevenuePage from "../revenue/RevenuePage";
 import OperationsPage from '../operations/OperationsPage';
@@ -11,6 +12,7 @@ import TicketOperations from "../payment/TicketOperations";
 import AssessmentPage from "../skill/AssessmentPage";
 import GoodsPaymentPage from "../payment/GoodsPaymentPage";
 import SectionLayout from "../../components/layout/SectionLayout";
+import CourtRentalView from "../../components/CourtRentalView";
 import { BrowseSessionsView } from "../../components/BrowseSessionsView";
 import { SessionDetailView } from "../../components/SessionDetailView";
 import CheckInPage from "../payment/CheckInPage";
@@ -24,7 +26,7 @@ import StorePage from "../store/StorePage";
 import SessionManagementPage from "../sessions/SessionManagementPage";
 import ShiftsPage from "../sessions/ShiftsPage";
 import { Construction, ArrowLeft } from "lucide-react";
-import { LateEntryManagement } from '../late-entry/LateEntrySales';
+import { LateEntryManagement, LateEntryOffers, LateEntryPurchase } from '../late-entry/LateEntrySales';
 
 export default function HomeWorkspace({
   role,
@@ -37,6 +39,7 @@ export default function HomeWorkspace({
   onPayment,
   onLogin,
   initialSport = "ALL",
+  initialSurveySportId,
   onBrowseSport,
   assessmentDirty,
 }) {
@@ -44,12 +47,11 @@ export default function HomeWorkspace({
   if (!preview && role === 'system-admin' && ['Cấu hình kỹ thuật','Sự cố'].includes(active)) return <TechnicalPage key={active} incidentsOnly={active === 'Sự cố'} />;
   if (!preview && ['owner','manager'].includes(role) && active === 'Chính sách & giá') return <PolicyPage role={role} user={user} />;
   if (!preview && ['owner','manager','staff'].includes(role) && active === 'Báo cáo tổng hợp') return <BusinessReportPage />;
-  if (!preview && role === 'owner' && active === 'Phê duyệt') return <ApprovalHub onOpen={onOpen} />;
   if (preview && import.meta.env.DEV && import.meta.env.VITE_PAYMENT_MODE === 'demo'
     && role === 'player' && ['Thanh toán', 'Vé của tôi'].includes(active))
     return <PaymentPage key={new URLSearchParams(window.location.search).get('orderId') || 'tickets'} initialView={new URLSearchParams(window.location.search).has('orderId') || active === 'Thanh toán' ? 'payment' : 'tickets'} />;
   if (!preview && role === 'manager' && active === 'Vé giờ lẻ') return <LateEntryManagement role={role}/>;
-  if (!preview && ["owner", "manager", "staff"].includes(role) && ["Kinh doanh", "Thống kê doanh số"].includes(active)) return <RevenuePage role={role} />;
+  if (!preview && ["owner", "manager"].includes(role) && ["Kinh doanh", "Thống kê doanh số"].includes(active)) return <RevenuePage role={role} />;
   if (!preview && ["staff","manager","owner"].includes(role) && active === "Ngoại lệ vận hành") return <OperationalExceptions role={role}/>;
   if (!preview && ((role === 'owner' && active === 'Cơ sở, sân và nhân sự') || (role === 'manager' && active === 'Cơ sở & sân')))
     return <OperationsPage role={role} />;
@@ -67,10 +69,10 @@ export default function HomeWorkspace({
     </section>;
   }
   if ((active === "Thông báo" || active === "Tin nhắn") && role !== "guest") return <MessagesPage preview={preview} onOpen={onOpen} role={role} />;
-  if (!preview && ["referee", "manager"].includes(role) && active === "Ngoại lệ trình độ") return <SkillReviews role={role} kind="exceptions" />;
   if (!preview && ["referee", "manager"].includes(role) && active === "Khiếu nại đánh giá") return <SkillReviews role={role} />;
   if (!preview && role === "referee" && active === "Đánh giá kỹ năng") return <AssessmentPage dirtyRef={assessmentDirty} />;
   if (!preview && role === "staff") {
+    if (active === "Bán vé tại quầy") return <CounterTicketSales />;
     if (active === "Bán hàng")
       return <StorePage role="staff" onOpenOrders={orderId => onOpen("Xử lý đơn hàng", orderId)} />;
     if (active === "Xử lý đơn hàng") {
@@ -81,7 +83,13 @@ export default function HomeWorkspace({
   if (!preview && ["referee", "manager"].includes(role) && active === "Điểm danh") return <CheckInPage managerOnly={role === 'manager'} />;
   if (!preview && role === "referee" && active === "Vật tư buổi chơi") return <RefereeSuppliesView />;
   if (!preview && ["player", "guest"].includes(role)) {
-    if (active === "Lịch social")
+    if (active === "Vé giờ lẻ")
+      return sessionId
+        ? <LateEntryPurchase key={sessionId} sessionId={sessionId} user={user} onLogin={onLogin}
+            onPayment={onPayment} onBack={() => onOpen("Vé giờ lẻ")} />
+        : <LateEntryOffers user={user} onSelectSession={id => onOpen("Vé giờ lẻ", id)} />;
+    if (active === "Đặt sân") return <CourtRentalView user={user} onLogin={onLogin} onPayment={onPayment} />;
+    if (active === "Xé vé")
       return (
         <BrowseSessionsView
           onPayment={onPayment}
@@ -90,6 +98,8 @@ export default function HomeWorkspace({
           initialSport={initialSport}
           user={user}
           onSelectSession={onSelectSession}
+          onMoreOngoing={() => onOpen("Vé giờ lẻ")}
+          onSelectOngoing={id => onOpen("Vé giờ lẻ", id)}
           onNavigate={(view) => {
             if (view === "tickets") {
               if (role === "guest") onLogin?.();
@@ -98,7 +108,7 @@ export default function HomeWorkspace({
               if (role === "guest") onLogin?.();
               else onOpen("Hồ sơ kỹ năng");
             } else {
-              onOpen("Lịch social");
+              onOpen("Xé vé");
             }
           }}
         />
@@ -106,13 +116,14 @@ export default function HomeWorkspace({
     if (active === "Chi tiết buổi chơi")
       return (
         <SessionDetailView
+          key={sessionId}
           sessionId={sessionId}
           user={user}
-          onBack={() => onOpen("Lịch social")}
+          onBack={() => onOpen("Xé vé")}
           onPayment={onPayment}
           onOpenLogin={onLogin}
-          onOpenSkills={() =>
-            role === "guest" ? onLogin?.() : onOpen("Hồ sơ kỹ năng")
+          onOpenInitialSurvey={(sportId) =>
+            role === "guest" ? onLogin?.() : onOpen("Hồ sơ kỹ năng", sportId)
           }
           onOpenCommunity={() =>
             role === "guest" ? onLogin?.() : onOpen("Cộng đồng")
@@ -132,10 +143,12 @@ export default function HomeWorkspace({
     if (role === "player" && active === "Hồ sơ kỹ năng")
       return (
         <SkillProfileView
+          key={initialSurveySportId ?? "overview"}
+          initialSurveySportId={initialSurveySportId}
           user={user}
           onBrowseSport={(sport) => {
             if (onBrowseSport) onBrowseSport(sport);
-            else onOpen("Lịch social");
+            else onOpen("Xé vé");
           }}
         />
       );
@@ -148,7 +161,7 @@ export default function HomeWorkspace({
     if (role === "player" && ["Thanh toán", "Vé của tôi"].includes(active))
       return (
         <PaymentPage
-          onBrowse={() => onOpen("Lịch social")}
+          onBrowse={() => onOpen("Xé vé")}
           key={new URLSearchParams(window.location.search).get("orderId") || "tickets"}
           initialView={new URLSearchParams(window.location.search).has("orderId") || active === "Thanh toán" ? "payment" : "tickets"}
         />

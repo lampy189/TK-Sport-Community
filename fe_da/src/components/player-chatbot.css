@@ -27,6 +27,5 @@
 .player-chatbot-form input { flex: 1; min-width: 0; font-size: 16px; border: 1px solid #dce5d8; border-radius: 10px; padding: 10px; }
 .player-chatbot-form button { display: grid; place-items: center; width: 42px; border: 0; border-radius: 10px; background: #173f35; color: white; }
 .player-chatbot button:disabled { opacity: .5; cursor: default; }
-.player-chatbot-form > small { display: block; font-size: 10px; line-height: 1.5; color: #657267; margin-top: 9px; }
 .player-chatbot-error { color: #a52f26; font-size: 12px; margin: 0 0 8px; }
 @media (max-width: 600px) { .player-chatbot { left: 16px; bottom: max(16px, env(safe-area-inset-bottom)); } }

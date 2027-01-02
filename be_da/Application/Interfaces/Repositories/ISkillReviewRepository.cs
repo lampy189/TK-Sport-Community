@@ -13,15 +13,15 @@ public interface ISkillReviewRepository
     void AddAuditLogs(AuditLog value);
     Task NotifyAssignedRefereesAsync(long sessionId, long? assessorId, long referenceId, string referenceType, string title, CancellationToken ct);
     Task<List<string?>> EventsAuditLogsListAsync(string type, long id, bool internalNotes, CancellationToken ct);
-    Task<Player?> RequestExceptionPlayersAsync(long actor, CancellationToken ct);
-    Task<Session?> RequestExceptionSessionsAsync(long sessionId, CancellationToken ct);
-    Task<SessionException?> RequestExceptionSessionExceptionsAsync(long sessionId, CancellationToken ct, Player player);
-    Task<PlayerSportProfile?> RequestExceptionPlayerSportProfilesAsync(CancellationToken ct, Player player, Session session);
-    void AddSessionExceptions(SessionException value);
+
+
+
+
+
     Task<int> SaveAsync(CancellationToken ct);
-    Task<List<SkillExceptionSummary>> ExceptionsSessionExceptionsListAsync(long actor, string role, long? sessionId, CancellationToken ct);
-    Task<SessionException?> DecideExceptionSessionExceptionsAsync(long id, CancellationToken ct);
-    Task<bool> DecideExceptionSessionRefereesExistsAsync(long actor, CancellationToken ct, SessionException row);
+
+
+
     Task<Assessment?> RequestAppealAssessmentsAsync(long assessmentId, long actor, CancellationToken ct);
     Task<RatingAppeal?> RequestAppealRatingAppealsAsync(long assessmentId, CancellationToken ct);
     void AddRatingAppeals(RatingAppeal value);

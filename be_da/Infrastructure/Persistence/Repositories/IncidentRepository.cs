@@ -51,7 +51,9 @@ public sealed class IncidentRepository(Sep490Context db) : IIncidentRepository
         return new(a.Id, a.FullName, a.Role.Code.ToLowerInvariant(), a.VenueId);
     }
 
-    public async Task<IReadOnlyList<IncidentActor>> People(long venueId) => await db.Users.AsNoTracking().Where(u => u.VenueId == venueId && u.DeletedAt == null && u.Status.ToLower() == "active" && (u.Role.Code.ToLower() == "staff" || u.Role.Code.ToLower() == "manager")).Select(u => new IncidentActor(u.Id, u.FullName, u.Role.Code, u.VenueId)).ToListAsync();
+    public async Task<IReadOnlyList<IncidentActor>> People(long venueId) => await db.Users.AsNoTracking()
+        .Where(u => u.VenueId == venueId && u.DeletedAt == null && u.Status.ToLower() == "active" && u.Role.Code.ToLower() == "staff")
+        .Select(u => new IncidentActor(u.Id, u.FullName, u.Role.Code, u.VenueId)).ToListAsync();
     public async Task<IncidentResource?> Resource(string kind, long id)
     {
         if (kind == "operations")
